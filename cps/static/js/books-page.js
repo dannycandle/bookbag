@@ -525,39 +525,6 @@ window.initBooksPage = function() {
   })();
 
 
-  // --- Fullscreen toggle ---
-  (function() {
-    var btn = document.getElementById('fullscreen-toggle-btn');
-    if (!btn) return;
-
-    function isFullscreen() {
-      return !!(document.fullscreenElement || document.webkitFullscreenElement ||
-                document.mozFullScreenElement || document.msFullscreenElement);
-    }
-
-    btn.addEventListener('click', function() {
-      if (!isFullscreen()) {
-        var el = document.documentElement;
-        if (el.requestFullscreen) el.requestFullscreen();
-        else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
-        else if (el.mozRequestFullScreen) el.mozRequestFullScreen();
-        else if (el.msRequestFullscreen) el.msRequestFullscreen();
-      } else {
-        if (document.exitFullscreen) document.exitFullscreen();
-        else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
-        else if (document.mozCancelFullScreen) document.mozCancelFullScreen();
-        else if (document.msExitFullscreen) document.msExitFullscreen();
-      }
-    });
-
-    ['fullscreenchange', 'webkitfullscreenchange', 'mozfullscreenchange', 'MSFullscreenChange'].forEach(function(evt) {
-      addDocListener(evt, function() {
-        btn.classList.toggle('is-fullscreen', isFullscreen());
-      });
-    });
-  })();
-
-
   // --- Mobile Filters Toggle (bottom sheet on small screens) ---
   var mobileFiltersClose = null;
   (function() {

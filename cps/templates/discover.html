@@ -1,0 +1,128 @@
+{% import 'image.html' as image %}
+{% extends "layout.html" %}
+
+{% block action_bar %}{% endblock %}
+
+{% block body %}
+
+<div class="discover-page">
+  {% if spotlight %}
+  <section class="discover-hero">
+    <div class="discover-hero-track">
+      {% for entry in spotlight %}
+      <div class="discover-hero-slide">
+        <div class="discover-hero-backdrop" style="background-image: url('{{ url_for('web.get_cover', book_id=entry.Books.id, resolution='og', c=entry.Books|last_modified) }}')"></div>
+        <div class="discover-hero-content">
+          <div class="discover-hero-cover">{{ image.book_cover(entry.Books) }}</div>
+          <div class="discover-hero-info">
+            <span class="discover-hero-label">{{ _("Spotlight") }}</span>
+            <h2 class="discover-hero-title">{{ entry.Books.title }}</h2>
+            <h3 class="discover-hero-author">{{ entry.Books.authors | map(attribute='name') | join(', ') }}</h3>
+            <p class="discover-hero-description">{{ entry.Books.comments[0].text | striptags | truncate(280, end='...') if entry.Books.comments else '' }}</p>
+            <div class="discover-hero-actions">
+              {% if entry.Books.data %}
+              <a class="btn-primary" href="{{ url_for('web.read_book', book_id=entry.Books.id, book_format=entry.Books.data[0].format) }}">{{ _("Read Now") }}</a>
+              {% endif %}
+              <a class="btn-secondary" href="{{ url_for('web.show_book', book_id=entry.Books.id) }}">{{ _("Details") }}</a>
+            </div>
+          </div>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    {% if spotlight|length > 1 %}
+    <button type="button" class="discover-hero-nav discover-hero-prev" aria-label="{{ _('Previous') }}">&lsaquo;</button>
+    <button type="button" class="discover-hero-nav discover-hero-next" aria-label="{{ _('Next') }}">&rsaquo;</button>
+    <div class="discover-hero-dots">
+      {% for entry in spotlight %}
+      <button type="button" class="discover-hero-dot" aria-label="{{ _('Go to slide %(n)s', n=loop.index) }}"></button>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </section>
+  {% endif %}
+  <div class="discover-rows-wrapper">
+  {% if not rows %}
+  <div class="empty-state">
+    <span class="empty-state-brand">Bookbag</span>
+    <img class="empty-state-illustration" src="{{ url_for('static', filename='img/new-beginnings.svg') }}" alt="Girl reading a book in a chair">
+    <div class="empty-state-cta">
+      <h2 class="empty-state-heading">Nothing to discover yet</h2>
+      <img class="empty-state-arrow" src="{{ url_for('static', filename='img/squiggly-arrow.svg') }}" alt="">
+    </div>
+  </div>
+  {% endif %}
+  {% for row in rows %}
+  <section class="discover-row" data-row-key="{{ row.key }}">
+    <div class="discover-row-header">
+      <h2 class="discover-row-title">{{ row.title }}</h2>
+      {% if row.see_all_url %}
+      <a class="discover-row-see-all" href="{{ row.see_all_url }}">{{ _("See all") }}</a>
+      {% endif %}
+    </div>
+    <div class="discover-row-scroll">
+      <button type="button" class="discover-scroll-btn discover-scroll-prev" aria-label="{{ _('Scroll left') }}">&lsaquo;</button>
+      <div class="discover-row-track">
+        {% for entry in row.entries %}
+        <div class="book-cover discover-card"
+        data-book-id="{{ entry.Books.id }}"
+        data-title="{{ entry.Books.title }}"
+        data-sort-title="{{ entry.Books.sort }}"
+        data-author="{{ entry.Books.authors | map(attribute='name') | join(', ') }}"
+        data-author-sort="{{ entry.Books.author_sort }}"
+        data-rating="{{ (entry.Books.ratings[0].rating / 2) if entry.Books.ratings else '' }}"
+        data-description="{{ entry.Books.comments[0].text | striptags | truncate(200, end='...') if entry.Books.comments else '' }}"
+        data-format="{{ entry.Books.data[0].format if entry.Books.data else '' }}"
+        data-read-url="{{ url_for('web.read_book', book_id=entry.Books.id, book_format=entry.Books.data[0].format) if entry.Books.data else '' }}"
+        data-detail-url="{{ url_for('web.show_book', book_id=entry.Books.id) }}"
+        data-tags="{{ entry.Books.tags | map(attribute='name') | join('||') }}"
+        data-languages="{{ entry.Books.languages | map(attribute='lang_code') | join('||') }}"
+        data-series="{{ entry.Books.series | map(attribute='name') | join('||') }}"
+        data-publishers="{{ entry.Books.publishers | map(attribute='name') | join('||') }}"
+        data-pubdate="{{ entry.Books.pubdate }}"
+        data-timestamp="{{ entry.Books.timestamp }}">
+          {{ image.book_cover(entry.Books) }}
+        </div>
+        {% endfor %}
+      </div>
+      <button type="button" class="discover-scroll-btn discover-scroll-next" aria-label="{{ _('Scroll right') }}">&rsaquo;</button>
+    </div>
+  </section>
+  {% endfor %}
+  </div><!-- end discover-rows-wrapper -->
+</div><!-- end discover-page -->
+
+<div id="book-popover">
+  <div id="book-popover-arrow"></div>
+  <button id="popover-close" type="button" aria-label="Close">&times;</button>
+  <h3 id="popover-title"></h3>
+  <h4 id="popover-author"></h4>
+  <p id="popover-rating"></p>
+  <p id="popover-description"></p>
+  <div id="popover-actions">
+    <button id="popover-read-btn" class="btn-primary" href="#">
+      <div class="btn-icon">
+        <svg width="20" height="20" viewBox="0 0 256 256"><path d="M232,48H160a40,40,0,0,0-32,16A40,40,0,0,0,96,48H24a8,8,0,0,0-8,8V200a8,8,0,0,0,8,8H96a24,24,0,0,1,24,24,8,8,0,0,0,16,0,24,24,0,0,1,24-24h72a8,8,0,0,0,8-8V56A8,8,0,0,0,232,48ZM96,192H32V64H96a24,24,0,0,1,24,24V200A39.81,39.81,0,0,0,96,192Zm128,0H160a39.81,39.81,0,0,0-24,8V88a24,24,0,0,1,24-24h64Z"></path></svg>
+      </div>
+      Read Now
+    </button>
+    <button id="popover-details-btn" class="btn-secondary" href="#">
+      Details
+      <div class="btn-icon">
+        <svg width="20" height="20" viewBox="0 0 256 256"><path d="M221.66,133.66l-72,72a8,8,0,0,1-11.32-11.32L196.69,136H40a8,8,0,0,1,0-16H196.69L138.34,61.66a8,8,0,0,1,11.32-11.32l72,72A8,8,0,0,1,221.66,133.66Z"></path></svg>
+      </div>
+    </button>
+  </div>
+</div>
+
+{% endblock %}
+
+
+{% block js %}
+<script src="{{ url_for('static', filename='js/discover-page.js') }}"></script>
+<script>
+  if (window.initDiscoverPage) {
+    window.__booksPageDestroy = window.initDiscoverPage();
+  }
+</script>
+{% endblock %}

@@ -30,6 +30,14 @@
                 Books
                 </div>
             </button>
+            <button id="nav-discover" class="nav-button" onclick="navigateToDiscover()" data-discover-url="{{url_for('web.discover')}}">
+              <div class="nav-button-icon">
+                <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" fill="#000000" viewBox="0 0 256 256"><path d="M164,80a28,28,0,1,0-28-28A28,28,0,0,0,164,80Zm0-40a12,12,0,1,1-12,12A12,12,0,0,1,164,40Zm90.88,155.92-54.56-92.08A15.87,15.87,0,0,0,186.55,96h0a15.85,15.85,0,0,0-13.76,7.84L146.63,148l-44.84-76.1a16,16,0,0,0-27.58,0L1.11,195.94A8,8,0,0,0,8,208H248a8,8,0,0,0,6.88-12.08ZM88,80l23.57,40H64.43ZM22,192l33-56h66l18.74,31.8,0,0L154,192Zm150.57,0-16.66-28.28L186.55,112,234,192Z"></path></svg>
+              </div>
+              <div class="nav-button-text">
+                Discover
+                </div>
+            </button>
             <!--button id="nav-last" class="nav-button" onclick="goToLastBook()">
               <div class="nav-button-icon">
                <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" fill="#000000" viewBox="0 0 256 256"><path d="M232,48H160a40,40,0,0,0-32,16A40,40,0,0,0,96,48H24a8,8,0,0,0-8,8V200a8,8,0,0,0,8,8H96a24,24,0,0,1,24,24,8,8,0,0,0,16,0,24,24,0,0,1,24-24h72a8,8,0,0,0,8-8V56A8,8,0,0,0,232,48ZM96,192H32V64H96a24,24,0,0,1,24,24V200A39.81,39.81,0,0,0,96,192Zm128,0H160a39.81,39.81,0,0,0-24,8V88a24,24,0,0,1,24-24h64Z"></path></svg>
@@ -345,10 +353,10 @@
 
 <div id="popover-overlay"></div>
 <div class="main-content-area">
-    <div class="action-bar">{% if request.endpoint in ('web.index', 'web.books', 'web.books_list') %}<button type="button" id="mobile-filters-toggle" class="sort-button mobile-filters-btn">
+    <div class="action-bar">{% if request.endpoint in ('web.index', 'web.books', 'web.books_list') %}<div class="action-bar-group"><button type="button" id="mobile-filters-toggle" class="sort-button mobile-filters-btn">
       <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="#581C1C" viewBox="0 0 256 256"><path d="M200,136a8,8,0,0,1-8,8H64a8,8,0,0,1,0-16H192A8,8,0,0,1,200,136Zm32-56H24a8,8,0,0,0,0,16H232a8,8,0,0,0,0-16Zm-80,96H104a8,8,0,0,0,0,16h48a8,8,0,0,0,0-16Z"></path></svg>
       Filters
-    </button>{% endif %}{% block action_bar %}{% endblock %}{% if not g.get('setup_mode') and page not in ('login', 'register') and (current_user.is_authenticated or g.allow_anonymous) %}<details class="user-popover" id="mobile-user-popover">
+    </button>{% block sort_control %}{% endblock %}</div>{% endif %}{% block action_bar %}{% endblock %}{% if not g.get('setup_mode') and page not in ('login', 'register') and (current_user.is_authenticated or g.allow_anonymous) %}<details class="user-popover" id="mobile-user-popover">
       <summary class="nav-button">
          <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" fill="#000000" viewBox="0 0 256 256"><path d="M128,24A104,104,0,1,0,232,128,104.11,104.11,0,0,0,128,24ZM74.08,197.5a64,64,0,0,1,107.84,0,87.83,87.83,0,0,1-107.84,0ZM96,120a32,32,0,1,1,32,32A32,32,0,0,1,96,120Zm97.76,66.41a79.66,79.66,0,0,0-36.06-28.75,48,48,0,1,0-59.4,0,79.66,79.66,0,0,0-36.06,28.75,88,88,0,1,1,131.52,0Z"></path></svg>
       </summary>
@@ -441,6 +449,9 @@
 
         var booksBtn = document.getElementById('nav-books');
         if (booksBtn) booksBtn.classList.toggle('active', samePath(booksBtn.dataset.booksUrl));
+
+        var discoverBtn = document.getElementById('nav-discover');
+        if (discoverBtn) discoverBtn.classList.toggle('active', samePath(discoverBtn.dataset.discoverUrl));
 
         var profileBtn = document.querySelector('[data-profile-url]');
         var adminBtn = document.querySelector('[data-admin-url]');
@@ -700,6 +711,11 @@
           grid.style.opacity = '1';
           grid.style.transition = '';
         });
+    }
+
+    function navigateToDiscover() {
+      var discoverUrl = document.getElementById('nav-discover').dataset.discoverUrl;
+      window.navigateAjax(discoverUrl);
     }
 
     // --- Admin button ---
