@@ -25,7 +25,8 @@
 }
 /* f34848 */
 :root {
-    --primary: #f34848;
+    --primary: #F94C4C;
+    --primary-dark: #330000;
     --primary-hover: color-mix(in srgb, var(--primary) 85%, black);
     --danger-red: #e53535;
 }
@@ -126,31 +127,52 @@ body {
     flex-direction: column; 
     flex-shrink: 0;
     background: rgba(255, 255, 255, .99); 
-    border-right: 1px solid #ddd; 
+    border-right: 1px solid #ddd;
+    padding: 0px;
 }
 #navbar-menus-wrapper { 
     display: flex; 
-    flex-direction: column; 
+    flex-direction: column;
     flex-grow: 1;
     justify-content: space-between;
-    padding: 10px 0;
+    padding: 0px;
 }
 
 .nav-button {
     display: flex;
     flex-direction: column;
     align-items: center;
-    padding: 5px;
-    gap: 5px;
-    transition: background-color 0.3s, color 0.3s;
+    padding: 5px 10px;
+    gap: 0px;
+    transition: color 0.3s;
     border-radius: 100px;
     border: 0px;
     background-color: transparent;
+    position: relative;
+}
+
+#nav-search-toggle {
+    display: none;
 }
 .nav-button-icon {
     display: flex;
     align-items: center;
     justify-content: center;
+}
+
+/* Active indicator: a circle sized off the button's own height (not its
+   content-driven width), independent of layout — like a toggle's thumb. */
+.nav-button.active::before {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    height: 125%;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background-color: rgba(243, 72, 72, 0.15);
+    z-index: -1;
 }
 
 .nav-button-icon svg {
@@ -251,6 +273,10 @@ details[open] .user-popover-menu {
 }
 
 .user-popover {position: relative}
+
+#mobile-user-popover {
+    display: none;
+}
 
 
 
@@ -363,6 +389,51 @@ details[open] .user-popover-menu {
     align-items: center;
     gap: 10px;
     padding-left: 20px;
+}
+
+/* Filters toggle: name is legacy from mobile-only days, now used on both
+   desktop and mobile — the sidebar collapses behind an action-bar button
+   on both, just with different "open" presentation per breakpoint (see
+   the max-width:700px block for the mobile full-screen variant). */
+.mobile-filters-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border-color: transparent;
+}
+
+body:has(.sidebar-books.sidebar-open) .mobile-filters-btn {
+    display: none;
+}
+
+.mobile-filters-close {
+    display: none;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    margin-left: auto;
+    border: none;
+    background: none;
+    border-radius: 50%;
+    cursor: pointer;
+    flex-shrink: 0;
+}
+
+.mobile-filters-close:hover {
+    background: rgba(88, 28, 28, 0.08);
+}
+
+.sidebar-books {
+    display: none;
+}
+
+.sidebar-books.sidebar-open {
+    display: flex;
+}
+
+.sidebar-books.sidebar-open .mobile-filters-close {
+    display: flex;
 }
 
 .sidebar-header {
@@ -645,6 +716,43 @@ summary {
     font-style: italic;
     color: #581C1C;
     opacity: 0.6;
+}
+
+.search-close-btn {
+    display: none;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 32px;
+    height: 32px;
+    border: none;
+    background: none;
+    border-radius: 50%;
+    padding: 0;
+    cursor: pointer;
+}
+
+.fullscreen-toggle-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 32px;
+    height: 32px;
+    border: none;
+    background: none;
+    border-radius: 50%;
+    padding: 0;
+    cursor: pointer;
+    transition: background-color 0.15s;
+}
+
+.fullscreen-toggle-btn:hover {
+    background-color: rgba(88, 28, 28, 0.08);
+}
+
+.fullscreen-toggle-btn.is-fullscreen {
+    background-color: rgba(88, 28, 28, 0.12);
 }
 
 .search-submit {
@@ -1139,12 +1247,12 @@ body:has(.empty-state) .action-bar {
 /*------------------------*/
 
 .fab-button {
-    position: fixed;
+    position: absolute;
     bottom: 24px;
     right: 24px;
-    width: 64px;
-    height: 64px;
-    border-radius: 50%;
+    height: 48px;
+    padding: 0 20px;
+    border-radius: 100px;
     background-color: rgba(255, 255, 255, 0.5);
     backdrop-filter: blur(5px);
     border: none;
@@ -1152,10 +1260,19 @@ body:has(.empty-state) .action-bar {
     display: flex;
     align-items: center;
     justify-content: center;
+    gap: 8px;
     border: 1px solid rgba(255,255,255 0.9);
     box-shadow: 0 0 5px -1px rgba(0, 0, 0, 0.15);
     z-index: 60;
     transition: background-color 0.2s, transform 0.2s;
+}
+
+.fab-button-text {
+    font-family: 'Inter', sans-serif;
+    font-size: 15px;
+    font-weight: 600;
+    color: #000000;
+    white-space: nowrap;
 }
 
 .fab-upload svg {
@@ -3314,6 +3431,14 @@ select.setting-input {
 
 /* Responsive */
 @media (max-width: 700px) {
+    /* Mobile browsers resize the visual viewport as the address bar shows/hides;
+       100vh reflects the largest size, causing fixed elements (navbar) to drift
+       relative to content sized off it. 100dvh tracks the actual visible viewport. */
+    .app-wrapper {
+        height: calc(100dvh - 20px);
+        border-radius: 0;
+    }
+
     .setup-card-wide {
         flex-direction: column;
         max-width: 420px;
@@ -3321,6 +3446,7 @@ select.setting-input {
     .setup-illustration {
         height: 220px;
         flex: none;
+        margin: 0;
     }
     .setup-form-side {
         padding: 32px 24px;
@@ -3335,6 +3461,189 @@ select.setting-input {
         flex-direction: column;
         align-items: center;
         overflow-y: auto;
+    }
+
+    /* Login/register: card fills the screen instead of floating inside the app frame */
+    body.login .app-wrapper,
+    body.register .app-wrapper {
+        border-width: 0;
+        border-radius: 0;
+        gap: 0;
+        height: 100vh;
+    }
+    body.login .main-content-wrapper,
+    body.register .main-content-wrapper {
+        padding: 0;
+        border-radius: 0;
+    }
+    body.login #setup-wrapper,
+    body.register #setup-wrapper {
+        padding: 0;
+        height: 100%;
+    }
+    body.login .setup-card-wide,
+    body.register .setup-card-wide {
+        max-width: none;
+        width: 100%;
+        height: 100%;
+        border-radius: 0;
+    }
+
+    /* Bottom horizontal navbar on mobile (replaces left vertical rail) */
+    #navbar {
+        position: fixed;
+        left: 50%;
+        right: auto;
+        bottom: 22px;
+        top: auto;
+        width: auto;
+        transform: translateX(-50%);
+        flex-direction: row;
+        border-right: none;
+        z-index: 45;
+    }
+    #navbar-menus-wrapper {
+        flex-direction: row;
+        justify-content: center;
+        align-items: center;
+        gap: 0px;
+        padding: 10px 10px;
+    }
+    .navigation-items {
+        flex-direction: row;
+        gap: 10px;
+        padding: 0;
+    }
+    .main-content {
+        padding-bottom: 96px;
+    }
+    #toast-container {
+        bottom: 116px;
+    }
+    /* Trigger now lives in the action bar near the top, so the menu opens
+       downward instead of the upward positioning used for the old bottom-
+       navbar trigger. */
+    .user-popover-menu {
+        left: auto;
+        right: 0;
+        bottom: auto;
+        top: calc(100% + 15px);
+    }
+    .user-popover-arrow {
+        top: -8px;
+        bottom: auto;
+        left: auto;
+        right: 12px;
+        border-left: 8px solid transparent;
+        border-right: 8px solid transparent;
+        border-bottom: 8px solid rgba(255, 255, 255, 0.75);
+        border-top: none;
+    }
+
+    /* Action bar: tight, evenly-spaced buttons with more side padding, less top padding */
+    .action-bar {
+        justify-content: flex-start;
+        gap: 12px;
+        padding: 8px 24px;
+    }
+
+    #nav-search-toggle {
+        display: flex;
+    }
+
+    /* Profile popover: lives in the action bar instead of the navbar */
+    #navbar .user-popover {
+        display: none;
+    }
+    #mobile-user-popover {
+        display: flex;
+        margin-left: auto;
+    }
+
+    /* Upload moves into the profile popover menu */
+    .fab-button {
+        display: none;
+    }
+
+    /* Filters: expands to a full-screen menu on mobile (desktop's "open" state
+       is handled generically above — the sidebar just shows inline). */
+    .sidebar-admin {
+        display: none;
+    }
+    .sidebar-books.sidebar-open {
+        position: fixed;
+        inset: 0;
+        width: auto;
+        height: auto;
+        max-height: none;
+        border-radius: 0;
+        padding: 20px;
+        z-index: 48;
+    }
+
+    /* Cover size slider: fixed 2-column grid instead of a user-adjustable size */
+    .slider-container {
+        display: none;
+    }
+    .books-grid {
+        grid-template-columns: repeat(2, 1fr);
+    }
+
+    /* Search: hidden by default, only shown (expanded) via the navbar Search button */
+    .search-form {
+        display: none;
+        gap: 0;
+        width: 36px;
+        height: 36px;
+        padding: 0;
+        justify-content: center;
+        border-radius: 50%;
+        cursor: pointer;
+        flex-shrink: 0;
+        margin-left: auto;
+    }
+    .search-form .search-input {
+        width: 0;
+        min-width: 0;
+        padding: 0;
+        border: 0;
+        opacity: 0;
+        pointer-events: none;
+    }
+    .search-form.search-expanded {
+        display: flex;
+        position: absolute;
+        top: 50%;
+        left: 0;
+        right: 0;
+        transform: translateY(-50%);
+        width: auto;
+        height: auto;
+        gap: 6px;
+        padding: 8px 14px;
+        justify-content: flex-start;
+        border-radius: 10px;
+        z-index: 46;
+        cursor: default;
+        margin-left: 0;
+    }
+    .search-form.search-expanded:focus-within {
+        background-color: rgba(255, 255, 255, 0.5);
+    }
+    .search-form.search-expanded .search-close-btn {
+        display: flex;
+    }
+    .search-form.search-expanded .search-input {
+        width: auto;
+        flex: 1;
+        min-width: 0;
+        opacity: 1;
+        pointer-events: auto;
+    }
+
+    .fab-button {
+        bottom: 12px;
+        right: 12px;
     }
 }
 

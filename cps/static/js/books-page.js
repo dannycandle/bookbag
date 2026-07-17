@@ -204,6 +204,52 @@ window.initBooksPage = function() {
       });
     }
 
+    // --- Mobile: search collapses to an icon, expands to a full bar on tap ---
+    var searchForm = document.querySelector('.search-form');
+    if (searchForm && searchInput) {
+      function expandSearch() {
+        if (window.innerWidth > 700) return;
+        if (!searchForm.classList.contains('search-expanded')) {
+          searchForm.classList.add('search-expanded');
+          searchInput.focus();
+        }
+      }
+
+      searchForm.addEventListener('click', expandSearch);
+
+      // Navbar "Search" button (mobile only) — same trigger, same target.
+      var navSearchBtn = document.getElementById('nav-search-toggle');
+      if (navSearchBtn) navSearchBtn.addEventListener('click', expandSearch);
+
+      searchInput.addEventListener('blur', function() {
+        if (window.innerWidth > 700) return;
+        searchForm.classList.remove('search-expanded');
+      });
+
+      var searchCloseBtn = document.getElementById('search-close-btn');
+      if (searchCloseBtn) {
+        // Only blur — same as tapping away or the magnifying glass. The
+        // collapse happens reactively inside the blur handler above, same
+        // path either way. Collapsing the layout *before* blur (e.g. by
+        // removing search-expanded here directly) shrinks the input's box
+        // to zero-width while it's still focused, which is what was causing
+        // the keyboard to flicker closed and immediately reopen.
+        function closeSearch(e) {
+          e.preventDefault();
+          e.stopPropagation();
+          searchInput.blur();
+        }
+        // pointerdown fires immediately on touch, before the blur/click race —
+        // on mobile, the tap that blurs a focused input sometimes only
+        // dismisses the keyboard without also delivering a click to the new
+        // target, requiring a second tap. preventDefault suppresses the
+        // follow-up compatibility click for touch, so this only runs once;
+        // the separate click listener below covers keyboard/mouse activation.
+        searchCloseBtn.addEventListener('pointerdown', closeSearch);
+        searchCloseBtn.addEventListener('click', closeSearch);
+      }
+    }
+
     // // Client-side search (commented out — may revisit for hybrid approach)
     // if (searchInput) {
     //   var searchTimer;
@@ -236,13 +282,6 @@ window.initBooksPage = function() {
 
     // --- Sort Handler ---
     if (sortDropdown && sortPopover) {
-      var sortLabels = {
-        abc: 'Title: A\u2013Z', zyx: 'Title: Z\u2013A',
-        authaz: 'Author: A\u2013Z', authza: 'Author: Z\u2013A',
-        pubold: 'Published: Old to New', pubnew: 'Published: New to Old',
-        'new': 'Added: New to Old', old: 'Added: Old to New'
-      };
-
       function updateActiveOption() {
         sortPopover.querySelectorAll('.sort-option').forEach(function(btn) {
           btn.style.display = btn.dataset.sort === currentSort ? 'none' : '';
@@ -258,7 +297,6 @@ window.initBooksPage = function() {
         if (newSort === currentSort) return;
 
         sortDropdown.removeAttribute('open');
-        sortDropdown.querySelector('.sort-button').textContent = sortLabels[newSort] || 'Sort';
 
         currentSort = newSort;
         sortDropdown.dataset.currentSort = newSort;
@@ -396,6 +434,19 @@ window.initBooksPage = function() {
     grid.addEventListener('click', function(e) {
       var cover = e.target.closest('.book-cover');
       if (cover) {
+        // On mobile, skip the popover and go straight to the detail page
+        if (window.innerWidth <= 700) {
+          var detailUrl = cover.dataset.detailUrl;
+          if (detailUrl) {
+            if (window.navigateAjax) {
+              window.navigateAjax(detailUrl);
+            } else {
+              window.location.href = detailUrl;
+            }
+          }
+          e.stopPropagation();
+          return;
+        }
         if (activeCard === cover) {
           hidePopover();
         } else {
@@ -474,6 +525,70 @@ window.initBooksPage = function() {
   })();
 
 
+  // --- Fullscreen toggle ---
+  (function() {
+    var btn = document.getElementById('fullscreen-toggle-btn');
+    if (!btn) return;
+
+    function isFullscreen() {
+      return !!(document.fullscreenElement || document.webkitFullscreenElement ||
+                document.mozFullScreenElement || document.msFullscreenElement);
+    }
+
+    btn.addEventListener('click', function() {
+      if (!isFullscreen()) {
+        var el = document.documentElement;
+        if (el.requestFullscreen) el.requestFullscreen();
+        else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+        else if (el.mozRequestFullScreen) el.mozRequestFullScreen();
+        else if (el.msRequestFullscreen) el.msRequestFullscreen();
+      } else {
+        if (document.exitFullscreen) document.exitFullscreen();
+        else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+        else if (document.mozCancelFullScreen) document.mozCancelFullScreen();
+        else if (document.msExitFullscreen) document.msExitFullscreen();
+      }
+    });
+
+    ['fullscreenchange', 'webkitfullscreenchange', 'mozfullscreenchange', 'MSFullscreenChange'].forEach(function(evt) {
+      addDocListener(evt, function() {
+        btn.classList.toggle('is-fullscreen', isFullscreen());
+      });
+    });
+  })();
+
+
+  // --- Mobile Filters Toggle (bottom sheet on small screens) ---
+  var mobileFiltersClose = null;
+  (function() {
+    var toggleBtn = document.getElementById('mobile-filters-toggle');
+    var closeBtn = document.getElementById('mobile-filters-close');
+    var sidebar = document.getElementById('page-sidebar');
+    if (!toggleBtn || !sidebar) return;
+
+    function close() {
+      sidebar.classList.remove('sidebar-open');
+    }
+
+    function open() {
+      window.Popovers.closeAll();
+      sidebar.classList.add('sidebar-open');
+    }
+
+    mobileFiltersClose = window.Popovers.register(close);
+
+    toggleBtn.addEventListener('click', function() {
+      if (sidebar.classList.contains('sidebar-open')) {
+        close();
+      } else {
+        open();
+      }
+    });
+
+    if (closeBtn) closeBtn.addEventListener('click', close);
+  })();
+
+
   // Keyboard shortcuts
   addDocListener('keydown', function(e) {
     if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey) {
@@ -481,10 +596,16 @@ window.initBooksPage = function() {
       if (tag === 'input' || tag === 'textarea' || tag === 'select' || e.target.isContentEditable) return;
       e.preventDefault();
       var si = document.getElementById('live-search');
-      if (si) si.focus();
+      if (si) {
+        var sf = document.querySelector('.search-form');
+        if (sf && window.innerWidth <= 700) sf.classList.add('search-expanded');
+        si.focus();
+      }
     }
     if (e.key === 'Escape' && e.target.id === 'live-search') {
       e.target.blur();
+      var sf2 = document.querySelector('.search-form');
+      if (sf2) sf2.classList.remove('search-expanded');
     }
   });
 
@@ -500,6 +621,11 @@ window.initBooksPage = function() {
     // Unregister book popover from Popovers manager
     if (bookPopoverClose && window.Popovers && window.Popovers.unregister) {
       window.Popovers.unregister(bookPopoverClose);
+    }
+
+    // Unregister mobile filters toggle from Popovers manager
+    if (mobileFiltersClose && window.Popovers && window.Popovers.unregister) {
+      window.Popovers.unregister(mobileFiltersClose);
     }
   };
 };
