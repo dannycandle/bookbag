@@ -2,9 +2,9 @@
 window.initBooksPage = function() {
   var documentListeners = [];
 
-  function addDocListener(event, handler) {
-    document.addEventListener(event, handler);
-    documentListeners.push({ event: event, handler: handler });
+  function addDocListener(event, handler, capture) {
+    document.addEventListener(event, handler, capture);
+    documentListeners.push({ event: event, handler: handler, capture: capture });
   }
 
   // --- Infinite Scroll, Filters, Sort ---
@@ -17,10 +17,15 @@ window.initBooksPage = function() {
     var searchInput = document.getElementById('live-search');
     var sortDropdown = document.querySelector('.sort-dropdown');
     var sortPopover = document.querySelector('.sort-popover');
+    var filtersToggleBtn = document.getElementById('mobile-filters-toggle');
     if (!grid || !wrapper || !spinner) return;
 
     var loading = false;
     var currentSort = sortDropdown ? (sortDropdown.dataset.currentSort || 'new') : 'new';
+
+    function updateFiltersIndicator(active) {
+      if (filtersToggleBtn) filtersToggleBtn.classList.toggle('has-active-filters', !!active);
+    }
 
     // --- Infinite Scroll ---
     function loadMore(callback) {
@@ -77,10 +82,9 @@ window.initBooksPage = function() {
           cb.checked = true;
         }
       });
-      if (clearBtn) {
-        var hasChecked = filterContainer.querySelector('input[type="checkbox"]:checked');
-        clearBtn.style.display = hasChecked ? '' : 'none';
-      }
+      var hasChecked = filterContainer.querySelector('input[type="checkbox"]:checked');
+      if (clearBtn) clearBtn.style.display = hasChecked ? '' : 'none';
+      updateFiltersIndicator(hasChecked);
     }
 
     // --- Filter Logic ---
@@ -114,6 +118,7 @@ window.initBooksPage = function() {
     function fetchFiltered() {
       var hasFilters = Object.keys(getActiveFilters()).length > 0;
       if (clearBtn) clearBtn.style.display = hasFilters ? '' : 'none';
+      updateFiltersIndicator(hasFilters);
       if (spinner) spinner.style.display = 'flex';
 
       if (activeController) activeController.abort();
@@ -226,28 +231,35 @@ window.initBooksPage = function() {
         searchForm.classList.remove('search-expanded');
       });
 
-      var searchCloseBtn = document.getElementById('search-close-btn');
-      if (searchCloseBtn) {
-        // Only blur — same as tapping away or the magnifying glass. The
-        // collapse happens reactively inside the blur handler above, same
-        // path either way. Collapsing the layout *before* blur (e.g. by
-        // removing search-expanded here directly) shrinks the input's box
-        // to zero-width while it's still focused, which is what was causing
-        // the keyboard to flicker closed and immediately reopen.
-        function closeSearch(e) {
-          e.preventDefault();
-          e.stopPropagation();
-          searchInput.blur();
-        }
-        // pointerdown fires immediately on touch, before the blur/click race —
-        // on mobile, the tap that blurs a focused input sometimes only
-        // dismisses the keyboard without also delivering a click to the new
-        // target, requiring a second tap. preventDefault suppresses the
-        // follow-up compatibility click for touch, so this only runs once;
-        // the separate click listener below covers keyboard/mouse activation.
-        searchCloseBtn.addEventListener('pointerdown', closeSearch);
-        searchCloseBtn.addEventListener('click', closeSearch);
-      }
+      // #search-close-btn is intentionally inert — closing happens via blur
+      // (tapping away or the magnifying glass) or Escape, handled elsewhere.
+
+      // Tapping outside the expanded search bar should just close it, not
+      // also activate whatever's underneath (e.g. opening a book whose
+      // cover happens to be where the tap landed). pointerdown and click are
+      // two separate events — stopping the pointerdown doesn't touch the
+      // click that follows it, and by the time that click fires, blur()
+      // has already removed search-expanded, so re-checking state at click
+      // time is too late to tell it apart from a normal tap. suppressNextClick
+      // instead captures the decision at pointerdown, before anything
+      // changes, and the click listener just acts on that regardless of
+      // what the DOM looks like by then.
+      var suppressNextClick = false;
+      addDocListener('pointerdown', function(e) {
+        if (window.innerWidth > 700) return;
+        if (!searchForm.classList.contains('search-expanded')) return;
+        if (searchForm.contains(e.target)) return;
+        suppressNextClick = true;
+        e.preventDefault();
+        e.stopPropagation();
+        searchInput.blur();
+      }, true);
+      addDocListener('click', function(e) {
+        if (!suppressNextClick) return;
+        suppressNextClick = false;
+        e.preventDefault();
+        e.stopPropagation();
+      }, true);
     }
 
     // // Client-side search (commented out — may revisit for hybrid approach)
@@ -282,10 +294,19 @@ window.initBooksPage = function() {
 
     // --- Sort Handler ---
     if (sortDropdown && sortPopover) {
+      var sortButtonLabel = sortDropdown.querySelector('.sort-button');
       function updateActiveOption() {
+        var activeShort = 'Sort';
+        var activeArrow = '';
         sortPopover.querySelectorAll('.sort-option').forEach(function(btn) {
-          btn.style.display = btn.dataset.sort === currentSort ? 'none' : '';
+          var isActive = btn.dataset.sort === currentSort;
+          btn.style.display = isActive ? 'none' : '';
+          if (isActive) {
+            activeShort = btn.dataset.short || btn.textContent.trim();
+            activeArrow = btn.dataset.dir === 'up' ? '↑' : btn.dataset.dir === 'down' ? '↓' : '';
+          }
         });
+        if (sortButtonLabel) sortButtonLabel.textContent = (activeArrow ? activeArrow + ' ' : '') + activeShort;
       }
       updateActiveOption();
 
@@ -581,7 +602,7 @@ window.initBooksPage = function() {
   return function destroyBooksPage() {
     // Remove document-level listeners
     documentListeners.forEach(function(entry) {
-      document.removeEventListener(entry.event, entry.handler);
+      document.removeEventListener(entry.event, entry.handler, entry.capture);
     });
     documentListeners = [];
 

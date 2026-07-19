@@ -6,43 +6,7 @@
 {% block body %}
 
 <div class="discover-page">
-  {% if spotlight %}
-  <section class="discover-hero">
-    <div class="discover-hero-track">
-      {% for entry in spotlight %}
-      <div class="discover-hero-slide">
-        <div class="discover-hero-backdrop" style="background-image: url('{{ url_for('web.get_cover', book_id=entry.Books.id, resolution='og', c=entry.Books|last_modified) }}')"></div>
-        <div class="discover-hero-content">
-          <div class="discover-hero-cover">{{ image.book_cover(entry.Books) }}</div>
-          <div class="discover-hero-info">
-            <span class="discover-hero-label">{{ _("Spotlight") }}</span>
-            <h2 class="discover-hero-title">{{ entry.Books.title }}</h2>
-            <h3 class="discover-hero-author">{{ entry.Books.authors | map(attribute='name') | join(', ') }}</h3>
-            <p class="discover-hero-description">{{ entry.Books.comments[0].text | striptags | truncate(280, end='...') if entry.Books.comments else '' }}</p>
-            <div class="discover-hero-actions">
-              {% if entry.Books.data %}
-              <a class="btn-primary" href="{{ url_for('web.read_book', book_id=entry.Books.id, book_format=entry.Books.data[0].format) }}">{{ _("Read Now") }}</a>
-              {% endif %}
-              <a class="btn-secondary" href="{{ url_for('web.show_book', book_id=entry.Books.id) }}">{{ _("Details") }}</a>
-            </div>
-          </div>
-        </div>
-      </div>
-      {% endfor %}
-    </div>
-    {% if spotlight|length > 1 %}
-    <button type="button" class="discover-hero-nav discover-hero-prev" aria-label="{{ _('Previous') }}">&lsaquo;</button>
-    <button type="button" class="discover-hero-nav discover-hero-next" aria-label="{{ _('Next') }}">&rsaquo;</button>
-    <div class="discover-hero-dots">
-      {% for entry in spotlight %}
-      <button type="button" class="discover-hero-dot" aria-label="{{ _('Go to slide %(n)s', n=loop.index) }}"></button>
-      {% endfor %}
-    </div>
-    {% endif %}
-  </section>
-  {% endif %}
-  <div class="discover-rows-wrapper">
-  {% if not rows %}
+  {% if not spotlight and not rows %}
   <div class="empty-state">
     <span class="empty-state-brand">Bookbag</span>
     <img class="empty-state-illustration" src="{{ url_for('static', filename='img/new-beginnings.svg') }}" alt="Girl reading a book in a chair">
@@ -52,8 +16,44 @@
     </div>
   </div>
   {% endif %}
+
+  {% if spotlight %}
+  <section class="discover-hero discover-slide">
+    <h2 class="discover-section-title">{{ _("Spotlight") }}</h2>
+    <div class="discover-hero-carousel">
+      <div class="discover-hero-track">
+        {% for entry in spotlight %}
+        <div class="discover-hero-slide">
+          <div class="discover-hero-backdrop" style="background-image: url('{{ url_for('web.get_cover', book_id=entry.Books.id, resolution='og', c=entry.Books|last_modified) }}')"></div>
+          <div class="discover-hero-content">
+            <div class="discover-hero-cover">{{ image.book_cover(entry.Books) }}</div>
+            <div class="discover-hero-info">
+              <h3 class="discover-hero-title">{{ entry.Books.title }}</h3>
+              <h4 class="discover-hero-author">{{ entry.Books.authors | map(attribute='name') | join(', ') }}</h4>
+              <p class="discover-hero-description">{{ entry.Books.comments[0].text | striptags | truncate(280, end='...') if entry.Books.comments else '' }}</p>
+              <div class="discover-hero-actions">
+                {% if entry.Books.data %}
+                <a class="btn-primary" href="{{ url_for('web.read_book', book_id=entry.Books.id, book_format=entry.Books.data[0].format) }}">{{ _("Read Now") }}</a>
+                {% endif %}
+                <a class="btn-secondary" href="{{ url_for('web.show_book', book_id=entry.Books.id) }}">{{ _("Details") }}</a>
+              </div>
+            </div>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+    {% if spotlight|length > 1 %}
+    <div class="discover-hero-nav-row">
+      <button type="button" class="discover-hero-nav discover-hero-prev" aria-label="{{ _('Previous') }}">&lsaquo;</button>
+      <button type="button" class="discover-hero-nav discover-hero-next" aria-label="{{ _('Next') }}">&rsaquo;</button>
+    </div>
+    {% endif %}
+  </section>
+  {% endif %}
+
   {% for row in rows %}
-  <section class="discover-row" data-row-key="{{ row.key }}">
+  <section class="discover-row discover-slide" data-row-key="{{ row.key }}">
     <div class="discover-row-header">
       <h2 class="discover-row-title">{{ row.title }}</h2>
       {% if row.see_all_url %}
@@ -89,7 +89,6 @@
     </div>
   </section>
   {% endfor %}
-  </div><!-- end discover-rows-wrapper -->
 </div><!-- end discover-page -->
 
 <div id="book-popover">

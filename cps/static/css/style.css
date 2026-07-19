@@ -108,13 +108,6 @@ body {
     flex-direction: row;
     width: 100%;
     height: calc(100vh - 20px);
-    /* clip-path (not overflow:hidden) so the rounded-corner clip happens at
-       the border's outer edge instead of the padding edge — overflow:hidden
-       would otherwise clip descendants at the padding edge, keeping the
-       backdrop below out of the 10px transparent-border strip entirely,
-       leaving it to show this element's own background-color there. */
-    clip-path: inset(0 round 43px);
-    border-radius: 43px;
     background-color: var(--primary);
     gap:12px;
     border-style: solid;
@@ -132,36 +125,47 @@ body {
     transform: scale(1.2);
     opacity: 0;
     pointer-events: none;
+    will-change: opacity;
+    transition: opacity 0.35s ease;
 }
 
 #page-scripts {
     display: none;
 }
 
-#navbar { 
+#navbar {
+    position: fixed;
+    left: 50%;
+    right: auto;
+    bottom: 16px;
+    top: auto;
+    transform: translateX(-50%);
     margin: 0px;
     border-radius: 40px;
-    width: auto; 
-    display: flex; 
-    flex-direction: column; 
+    width: auto;
+    display: flex;
+    flex-direction: row;
     flex-shrink: 0;
-    background: rgba(255, 255, 255, .99); 
-    border-right: 1px solid #ddd;
+    background: rgba(255, 255, 255, .99);
+    border-right: none;
+    z-index: 45;
     padding: 0px;
 }
-#navbar-menus-wrapper { 
-    display: flex; 
-    flex-direction: column;
+#navbar-menus-wrapper {
+    display: flex;
+    flex-direction: row;
+    justify-content: center;
+    align-items: center;
     flex-grow: 1;
-    justify-content: space-between;
-    padding: 8px 0px;
+    gap: 0px;
+    padding: 10px 10px;
 }
 
 .nav-button {
     display: flex;
     flex-direction: column;
     align-items: center;
-    padding: 4px 0px;
+    padding: 4px 4px;
     gap: 0px;
     transition: color 0.3s;
     border-radius: 100px;
@@ -170,60 +174,73 @@ body {
     position: relative;
 }
 
+/* The navbar's own Books/Discover pills need a fixed, larger, square size
+   (see .nav-active-pill below) — scoped here rather than on the shared
+   .nav-button class so it doesn't also resize the profile button in the
+   action bar, which reuses .nav-button but sits inline with the search bar
+   at its own, much smaller, icon-only size. */
+.navigation-items .nav-button {
+    width: 58px;
+    padding: 8px 5px;
+}
+
 #nav-search-toggle {
     display: none;
 }
 
-/* Temporarily hidden on both mobile and desktop while the Discover page's
-   navbar-visibility issue is unresolved — the route/button still exist,
-   just not linked from the navbar for now. */
-#nav-discover {
-    display: none !important;
-}
 .nav-button-icon {
     display: flex;
     align-items: center;
     justify-content: center;
 }
 
-/* Active indicator: a circle sized off the button's own height (not its
-   content-driven width), independent of layout — like a toggle's thumb. */
-.nav-button.active::before {
-    content: "";
+/* Active indicator: a single shared pill (not one per button) so it can
+   slide between buttons on click instead of just popping in/out — a
+   per-button ::before can't animate across two different elements' boxes.
+   Sized/positioned in JS (updateNavPill in the script block below) to hug
+   whichever button is active, with a uniform outward padding on every side. */
+.nav-active-pill {
     position: absolute;
-    top: 50%;
-    left: 50%;
-    transform: translate(-50%, -50%);
-    height: 125%;
-    aspect-ratio: 1;
-    border-radius: 50%;
+    top: 0;
+    left: 0;
+    width: 0;
+    height: 0;
+    border-radius: 999px;
     background-color: rgba(243, 72, 72, 0.15);
-    z-index: -1;
+    transition: left 0.25s ease, top 0.25s ease, width 0.25s ease, height 0.25s ease, opacity 0.25s ease;
+    opacity: 0;
+    pointer-events: none;
 }
 
 .nav-button-icon svg {
     fill: black;
+    width: 30px;
+    height: 30px;
 }
 
 .nav-button-text {
     font-family: 'Comfortaa', sans-serif;
-    font-size: small;
+    font-size: 12.5px;
     font-weight: 500;
     color: black;
+    margin-top: -2px;
 }
 
 .navigation-items {
     display: flex;
-    flex-direction: column;
-    gap: 15px;
-    padding: 10px;
+    flex-direction: row;
+    gap: 10px;
+    padding: 0;
+    position: relative;
   }
 
 .user-popover-menu {
     min-width: 250px;
     position: absolute;
-    bottom: 0;
-    left: calc(100% + 15px);
+    left: auto;
+    right: 0;
+    bottom: auto;
+    top: calc(100% + 15px);
     background-color:rgba(255, 255, 255, 0.75);
     padding:20px;
     margin:10px;
@@ -248,13 +265,16 @@ details[open] .user-popover-menu {
 
 .user-popover-arrow {
     position: absolute;
-    bottom: 12px;
-    left: -8px;
+    top: -8px;
+    bottom: auto;
+    left: auto;
+    right: 12px;
     width: 0;
     height: 0;
-    border-top: 8px solid transparent;
-    border-bottom: 8px solid transparent;
-    border-right: 8px solid rgba(255, 255, 255, 0.75);
+    border-left: 8px solid transparent;
+    border-right: 8px solid transparent;
+    border-bottom: 8px solid rgba(255, 255, 255, 0.75);
+    border-top: none;
 }
 
 .user-popup-button {
@@ -301,7 +321,7 @@ details[open] .user-popover-menu {
 .user-popover {position: relative}
 
 #mobile-user-popover {
-    display: none;
+    display: flex;
 }
 
 
@@ -348,7 +368,7 @@ details[open] .user-popover-menu {
 
 .main-content {
     flex-grow: 1;
-    padding: 70px 0 40px 0;
+    padding: 70px 0 96px 0;
     overflow-y: auto;
     display: flex;
     overflow-x: hidden;
@@ -426,6 +446,17 @@ details[open] .user-popover-menu {
     align-items: center;
     gap: 6px;
     border-color: transparent;
+    position: relative;
+}
+
+.mobile-filters-btn.has-active-filters::after {
+    content: "";
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    margin-left: 4px;
+    border-radius: 50%;
+    background-color: #03B403;
 }
 
 body:has(.sidebar-books.sidebar-open) .mobile-filters-btn {
@@ -599,7 +630,7 @@ body:has(.sidebar-books.sidebar-open) .mobile-filters-btn {
     align-items: center;
     background-color: transparent;
     position: absolute;
-    padding: 15px;
+    padding: 10px 20px;
 }
 
 .action-bar:empty {
@@ -690,9 +721,10 @@ body:has(.sidebar-books.sidebar-open) .mobile-filters-btn {
 }
 
 .sort-button {
+    font: inherit;
     background-color: rgba(255, 255, 255, 0.5);
     border: 1px solid rgba(255,255,255 0.9);
-    border-radius: 10px;
+    border-radius: 9999px;
     padding: 6px 14px;
     color: #581C1C;
     backdrop-filter: blur(5px);
@@ -730,7 +762,7 @@ summary {
     gap: 6px;
     background-color: rgba(255, 255, 255, 0.5);
     border: 1px solid rgba(255,255,255 0.9);
-    border-radius: 10px;
+    border-radius: 9999px;
     padding: 4px 10px;
     backdrop-filter: blur(5px);
     box-shadow: 0 0 5px -1px rgba(0, 0, 0, 0.15);
@@ -813,7 +845,7 @@ details[open] .sort-popover {
     align-items: center;
     background-color: rgba(255, 255, 255, 0.5);
     backdrop-filter: blur(5px);
-    border-radius: 10px;
+    border-radius: 9999px;
     padding: 8px 14px;
     border: 1px solid rgba(255,255,255 0.9);
     box-shadow: 0 0 5px -1px rgba(0, 0, 0, 0.15);
@@ -856,7 +888,7 @@ details[open] .sort-popover {
     --cover-size: 275px;
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(var(--cover-size), 1fr));
-    gap: 10px 15px;
+    gap: 8px 12px;
 }
 
 .book-cover {
@@ -865,6 +897,25 @@ details[open] .sort-popover {
     text-align: center;
     user-select: none;
     -webkit-user-select: none;
+    position: relative;
+}
+
+.book-progress-track {
+    position: absolute;
+    left: 10px;
+    right: 10px;
+    bottom: 10px;
+    height: 5px;
+    border-radius: 4px;
+    background: rgba(255, 255, 255, 0.35);
+    overflow: hidden;
+    pointer-events: none;
+}
+
+.book-progress-fill {
+    height: 100%;
+    border-radius: 4px;
+    background: #3B82F6;
 }
 
 .book-cover img {
@@ -933,20 +984,39 @@ details[open] .sort-popover {
 /* DISCOVER HERO (SPOTLIGHT) */
 
 .discover-hero {
-    position: sticky;
-    top: 0;
-    z-index: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
     overflow: hidden;
 }
 
+.discover-section-title {
+    font-size: 3rem;
+    font-weight: 700;
+    color: white;
+    margin: 0;
+    padding: 0 24px;
+}
+
+.discover-hero-carousel {
+    position: relative;
+}
+
+/* Native scroll-snap drives movement — touch, trackpad, mouse-wheel,
+   momentum, and interrupted gestures are all handled correctly by the
+   browser itself, which is far more robust than reimplementing each of
+   those by hand. discover-page.js only reads scroll position to know which
+   card is active (see updateActiveFromScroll); it doesn't drive the motion. */
 .discover-hero-track {
     display: flex;
-    height: 100%;
+    gap: 20px;
     overflow-x: auto;
+    overflow-y: hidden;
     scroll-snap-type: x mandatory;
     scroll-behavior: smooth;
     scrollbar-width: none;
     -ms-overflow-style: none;
+    padding: 4px 24px;
 }
 
 .discover-hero-track::-webkit-scrollbar {
@@ -955,23 +1025,29 @@ details[open] .sort-popover {
 
 .discover-hero-slide {
     position: relative;
-    flex: 0 0 100%;
-    scroll-snap-align: start;
-    height: 100%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
+    flex: 0 0 60vw;
+    scroll-snap-align: center;
+    border-radius: 20px;
+    border: 1px solid rgba(255, 255, 255, 0.3);
+    overflow: hidden;
+    cursor: pointer;
+    opacity: 0.5;
+    transform: scale(0.92);
+    transition: opacity 0.3s, transform 0.3s;
+}
+
+.discover-hero-slide.active {
+    opacity: 1;
+    transform: scale(1);
+    cursor: default;
 }
 
 .discover-hero-backdrop {
-    /* Fully transparent — the app-wide backdrop (.discover-app-backdrop,
-       synced to the same track's scrollLeft) already provides the blurred
-       background everywhere, including behind the hero. This element is
-       kept (not removed) purely because discover-page.js reads its inline
-       background-image per slide to drive that app-wide backdrop; showing
-       it too would double up the image and, since it scrolls WITH its
-       slide while the app-wide layer crossfades in a fixed position, the
-       two would visibly drift apart from each other during a transition. */
+    /* Fully transparent — the app-wide backdrop (.discover-app-backdrop)
+       already provides the blurred background everywhere, including behind
+       the hero. This element is kept (not removed) purely because
+       discover-page.js reads its inline background-image per slide to
+       drive that app-wide backdrop. */
     position: absolute;
     inset: 0;
     opacity: 0;
@@ -984,16 +1060,17 @@ details[open] .sort-popover {
 .discover-hero-content {
     position: relative;
     display: flex;
+    flex-direction: row;
     align-items: center;
-    gap: 32px;
-    padding: 32px 48px;
-    width: 100%;
+    text-align: left;
+    gap: 28px;
+    padding: 40px;
     box-sizing: border-box;
 }
 
 .discover-hero-cover {
-    flex: 0 0 180px;
-    width: 180px;
+    flex: 0 0 220px;
+    width: 220px;
 }
 
 .discover-hero-cover img,
@@ -1010,19 +1087,16 @@ details[open] .sort-popover {
     min-width: 0;
 }
 
-.discover-hero-label {
-    font-size: small;
-    font-weight: 700;
-    letter-spacing: 1px;
-    text-transform: uppercase;
-    opacity: 0.8;
-}
-
 .discover-hero-title {
     font-size: xx-large;
     font-weight: 700;
     color: white;
-    margin: 4px 0;
+    margin: 0;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
 }
 
 .discover-hero-author {
@@ -1030,95 +1104,63 @@ details[open] .sort-popover {
     font-weight: 400;
     color: white;
     opacity: 0.85;
-    margin: 0 0 12px;
+    margin: 4px 0 0;
 }
 
 .discover-hero-description {
-    max-width: 60ch;
+    max-width: 48ch;
     color: white;
     opacity: 0.9;
+    font-size: medium;
     display: -webkit-box;
     -webkit-line-clamp: 3;
     line-clamp: 3;
     -webkit-box-orient: vertical;
     overflow: hidden;
+    margin-top: 10px;
 }
 
 .discover-hero-actions {
     display: flex;
-    gap: 12px;
+    gap: 14px;
     margin-top: 16px;
 }
 
+.discover-hero-nav-row {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+}
+
 .discover-hero-nav {
-    display: none;
-    position: absolute;
-    top: 50%;
-    transform: translateY(-50%);
-    z-index: 2;
-    width: 40px;
-    height: 40px;
+    display: flex;
+    width: 36px;
+    height: 36px;
     border-radius: 50%;
     border: none;
-    background: rgba(255, 255, 255, 0.85);
+    background: transparent;
     cursor: pointer;
     align-items: center;
     justify-content: center;
-    font-size: 22px;
-    color: #581C1C;
-}
-
-.discover-hero-prev {
-    left: 16px;
-}
-
-.discover-hero-next {
-    right: 16px;
-}
-
-@media (hover: hover) and (pointer: fine) {
-    .discover-hero-nav {
-        display: flex;
-    }
-}
-
-.discover-hero-dots {
-    position: absolute;
-    bottom: 16px;
-    left: 50%;
-    transform: translateX(-50%);
-    display: flex;
-    gap: 8px;
-}
-
-.discover-hero-dot {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    border: none;
-    background: rgba(255, 255, 255, 0.5);
-    cursor: pointer;
-    padding: 0;
-}
-
-.discover-hero-dot.active {
-    background: white;
-    width: 20px;
-    border-radius: 4px;
+    font-size: 20px;
+    color: white;
 }
 
 @media (max-width: 700px) {
+    .discover-hero-slide {
+        flex: 0 0 82vw;
+    }
+
     .discover-hero-content {
         flex-direction: column;
         align-items: center;
         text-align: center;
-        padding: 20px 20px 44px;
-        gap: 16px;
     }
 
     .discover-hero-cover {
-        flex-basis: 140px;
-        width: 140px;
+        flex-basis: 160px;
+        width: 160px;
     }
 
     .discover-hero-title {
@@ -1126,31 +1168,38 @@ details[open] .sort-popover {
     }
 
     .discover-hero-description {
-        -webkit-line-clamp: 2;
-        line-clamp: 2;
-    }
-
-    .discover-hero-nav {
-        display: none !important;
+        max-width: 36ch;
     }
 }
 
 /* DISCOVER PAGE */
+
+body.discover .main-content-wrapper {
+    scroll-snap-type: y mandatory;
+}
 
 .discover-page {
     display: flex;
     flex-direction: column;
 }
 
-.discover-rows-wrapper {
+.discover-slide {
+    flex-shrink: 0;
+}
+
+/* Only the hero -> first row transition snaps; every section after that
+   scrolls freely. scroll-snap-type on the wrapper is still "mandatory", but
+   mandatory only pulls the scroll position to a snap point when one exists
+   within reach — sections with no scroll-snap-align at all simply aren't
+   candidates, so scrolling through them is unaffected. */
+.discover-hero,
+.discover-hero + .discover-row.discover-slide {
+    scroll-snap-align: start;
+}
+
+.discover-row.discover-slide {
     display: flex;
     flex-direction: column;
-    gap: 36px;
-    position: relative;
-    z-index: 1;
-    background: var(--primary);
-    border-radius: 24px 24px 0 0;
-    padding: 24px 0 40px;
 }
 
 .discover-row-header {
@@ -1185,11 +1234,12 @@ details[open] .sort-popover {
 }
 
 .discover-row-track {
-    --discover-card-size: 160px;
+    --discover-card-size: 200px;
     display: flex;
     gap: 15px;
     overflow-x: auto;
-    scroll-snap-type: x proximity;
+    overflow-y: hidden;
+    scroll-snap-type: x mandatory;
     scroll-behavior: smooth;
     padding: 4px 24px 12px;
     scrollbar-width: none;
@@ -1240,17 +1290,12 @@ details[open] .sort-popover {
 
 @media (max-width: 700px) {
     .discover-row-track {
-        --discover-card-size: 118px;
+        --discover-card-size: 150px;
         padding: 4px 16px 12px;
     }
 
     .discover-row-header {
         padding: 0 16px;
-    }
-
-    .discover-rows-wrapper {
-        gap: 28px;
-        padding-bottom: 96px;
     }
 }
 
@@ -1580,6 +1625,7 @@ body:has(.empty-state) .action-bar {
 /*------------------------*/
 
 .fab-button {
+    display: none;
     position: absolute;
     bottom: 24px;
     right: 24px;
@@ -1590,7 +1636,6 @@ body:has(.empty-state) .action-bar {
     backdrop-filter: blur(5px);
     border: none;
     cursor: pointer;
-    display: flex;
     align-items: center;
     justify-content: center;
     gap: 8px;
@@ -1932,7 +1977,7 @@ body.register .action-bar {
 
 #toast-container {
     position: fixed;
-    bottom: 32px;
+    bottom: 116px;
     left: 50%;
     transform: translateX(-50%);
     display: flex;
@@ -3823,84 +3868,10 @@ select.setting-input {
         border-radius: 0;
     }
 
-    /* Bottom horizontal navbar on mobile (replaces left vertical rail) */
-    #navbar {
-        position: fixed;
-        left: 50%;
-        right: auto;
-        bottom: 22px;
-        top: auto;
-        width: auto;
-        transform: translateX(-50%);
-        flex-direction: row;
-        border-right: none;
-        z-index: 45;
-        padding: 0px;
-    }
-    .nav-button {
-        padding: 4px 8px;
-    }
-    #navbar-menus-wrapper {
-        flex-direction: row;
-        justify-content: center;
-        align-items: center;
-        gap: 0px;
-        padding: 10px 10px;
-    }
-    .navigation-items {
-        flex-direction: row;
-        gap: 10px;
-        padding: 0;
-    }
-    .main-content {
-        padding-bottom: 96px;
-    }
-    #toast-container {
-        bottom: 116px;
-    }
-    /* Trigger now lives in the action bar near the top, so the menu opens
-       downward instead of the upward positioning used for the old bottom-
-       navbar trigger. */
-    .user-popover-menu {
-        left: auto;
-        right: 0;
-        bottom: auto;
-        top: calc(100% + 15px);
-    }
-    .user-popover-arrow {
-        top: -8px;
-        bottom: auto;
-        left: auto;
-        right: 12px;
-        border-left: 8px solid transparent;
-        border-right: 8px solid transparent;
-        border-bottom: 8px solid rgba(255, 255, 255, 0.75);
-        border-top: none;
-    }
-
-    /* Action bar: tight, evenly-spaced buttons with more side padding, less top padding */
+    /* Action bar: same two-group / space-between layout as desktop, just
+       tighter side padding and less top padding. */
     .action-bar {
-        justify-content: flex-start;
-        gap: 12px;
         padding: 8px 24px;
-    }
-
-    #nav-search-toggle {
-        display: flex;
-    }
-
-    /* Profile popover: lives in the action bar instead of the navbar */
-    #navbar .user-popover {
-        display: none;
-    }
-    #mobile-user-popover {
-        display: flex;
-        margin-left: auto;
-    }
-
-    /* Upload moves into the profile popover menu */
-    .fab-button {
-        display: none;
     }
 
     /* Filters: expands to a full-screen menu on mobile (desktop's "open" state
@@ -3927,12 +3898,12 @@ select.setting-input {
         grid-template-columns: repeat(2, 1fr);
     }
 
-    /* Search: hidden by default, only shown (expanded) via the navbar Search button */
+    /* Search: always visible as a collapsed circular icon in the action bar; tapping it expands to a full bar (books-page.js) */
     .search-form {
-        display: none;
+        display: flex;
         gap: 0;
-        width: 36px;
-        height: 36px;
+        width: 32px;
+        height: 32px;
         padding: 0;
         justify-content: center;
         border-radius: 50%;
@@ -3960,7 +3931,7 @@ select.setting-input {
         gap: 6px;
         padding: 8px 14px;
         justify-content: flex-start;
-        border-radius: 10px;
+        border-radius: 9999px;
         z-index: 46;
         cursor: default;
         margin-left: 0;
@@ -3979,9 +3950,5 @@ select.setting-input {
         pointer-events: auto;
     }
 
-    .fab-button {
-        bottom: 12px;
-        right: 12px;
-    }
 }
 

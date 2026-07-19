@@ -22,6 +22,7 @@
     <div id="navbar">
       <div id="navbar-menus-wrapper">        
         <div class="navigation-items">
+            <div class="nav-active-pill" id="nav-active-pill"></div>
             <button id="nav-books" class="nav-button" onclick="navigateToBooks()" data-books-url="{{url_for('web.books')}}">
               <div class="nav-button-icon">
                 <svg width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg"><path fill-rule="evenodd" clip-rule="evenodd" d="M4 6.00007C4 4.8955 4.89543 4.00007 6 4.00007H10C11.1046 4.00007 12 4.8955 12 6.00007V26.0001C12 27.1046 11.1046 28.0001 10 28.0001H6C4.89543 28.0001 4 27.1046 4 26.0001V6.00007ZM10 6.00007H6V26.0001H10V6.00007Z" fill="black"/><path fill-rule="evenodd" clip-rule="evenodd" d="M4 10.0001C4 9.44779 4.44772 9.00007 5 9.00007H11C11.5523 9.00007 12 9.44779 12 10.0001C12 10.5524 11.5523 11.0001 11 11.0001H5C4.44772 11.0001 4 10.5524 4 10.0001Z" fill="black"/><path fill-rule="evenodd" clip-rule="evenodd" d="M10 6.00007C10 4.8955 10.8954 4.00007 12 4.00007H16C17.1046 4.00007 18 4.8955 18 6.00007V26.0001C18 27.1046 17.1046 28.0001 16 28.0001H12C10.8954 28.0001 10 27.1046 10 26.0001V6.00007ZM16 6.00007H12V26.0001H16V6.00007Z" fill="black"/><path fill-rule="evenodd" clip-rule="evenodd" d="M10 22.0001C10 21.4478 10.4477 21.0001 11 21.0001H17C17.5523 21.0001 18 21.4478 18 22.0001C18 22.5524 17.5523 23.0001 17 23.0001H11C10.4477 23.0001 10 22.5524 10 22.0001Z" fill="black"/><path fill-rule="evenodd" clip-rule="evenodd" d="M16.3821 7.20277C16.0949 6.13134 16.7306 5.02996 17.8021 4.74277L21.6821 3.70277C22.7535 3.41558 23.8549 4.05134 24.1421 5.12277L29.3421 24.5228C29.6292 25.5942 28.9935 26.6956 27.9221 26.9828L24.0421 28.0228C22.9706 28.31 21.8692 27.6742 21.5821 26.6028L16.3821 7.20277ZM22.2021 5.64277L18.3221 6.68277L23.5221 26.0828L27.4021 25.0428L22.2021 5.64277Z" fill="black"/><path fill-rule="evenodd" clip-rule="evenodd" d="M28.1655 20.5774C28.3091 21.1106 27.9933 21.6594 27.46 21.8031L21.66 23.3656C21.1268 23.5092 20.578 23.1934 20.4343 22.6601C20.2907 22.1268 20.6065 21.5781 21.1398 21.4344L26.9398 19.8719C27.4731 19.7282 28.0218 20.0441 28.1655 20.5774Z" fill="black"/><path fill-rule="evenodd" clip-rule="evenodd" d="M25.0661 8.9919C25.2087 9.52546 24.8918 10.0736 24.3582 10.2162L18.5582 11.7662C18.0247 11.9088 17.4765 11.5918 17.334 11.0583C17.1914 10.5247 17.5083 9.97657 18.0419 9.83398L23.8419 8.28398C24.3754 8.14139 24.9236 8.45834 25.0661 8.9919Z" fill="black"/></svg>
@@ -57,53 +58,8 @@
             </button>
             {% endif %}
         </div>
-        <div class="navigation-items">
-          <details class="user-popover">
-            <summary class="nav-button">
-               <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" fill="#000000" viewBox="0 0 256 256"><path d="M128,24A104,104,0,1,0,232,128,104.11,104.11,0,0,0,128,24ZM74.08,197.5a64,64,0,0,1,107.84,0,87.83,87.83,0,0,1-107.84,0ZM96,120a32,32,0,1,1,32,32A32,32,0,0,1,96,120Zm97.76,66.41a79.66,79.66,0,0,0-36.06-28.75,48,48,0,1,0-59.4,0,79.66,79.66,0,0,0-36.06,28.75,88,88,0,1,1,131.52,0Z"></path></svg>
-            </summary>
-            <div class="user-popover-menu">
-              <div class="user-popover-arrow"></div>
-              <h3>{{ current_user.name }}</h3>
-              {% if current_user.is_anonymous %}
-              <button class="user-popup-button" onclick="window.location.href='{{url_for('web.login')}}'">
-                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="#000000" viewBox="0 0 256 256"><path d="M141.66,133.66l-40,40a8,8,0,0,1-11.32-11.32L116.69,136H24a8,8,0,0,1,0-16h92.69L90.34,93.66a8,8,0,0,1,11.32-11.32l40,40A8,8,0,0,1,141.66,133.66ZM192,32H136a8,8,0,0,0,0,16h56V208H136a8,8,0,0,0,0,16h56a16,16,0,0,0,16-16V48A16,16,0,0,0,192,32Z"></path></svg>
-                Sign In
-              </button>
-              {% if config.config_public_reg %}
-              <button class="user-popup-button" onclick="window.location.href='{{url_for('web.register')}}'">
-                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="#000000" viewBox="0 0 256 256"><path d="M256,136a8,8,0,0,1-8,8H232v16a8,8,0,0,1-16,0V144H200a8,8,0,0,1,0-16h16V112a8,8,0,0,1,16,0v16h16A8,8,0,0,1,256,136Zm-57.87,58.85a8,8,0,0,1-12.26,10.3C165.75,181.19,138.09,168,108,168s-57.75,13.19-77.87,37.15a8,8,0,0,1-12.25-10.3A109.21,109.21,0,0,1,56,161.06a68,68,0,1,1,104,0A109.21,109.21,0,0,1,198.13,194.85ZM108,152a52,52,0,1,0-52-52A52.06,52.06,0,0,0,108,152Z"></path></svg>
-                Sign Up
-              </button>
-              {% endif %}
-              {% else %}
-              <button class="user-popup-button" data-profile-url="{{url_for('web.profile')}}" onclick="navigateToProfile()">
-                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="#000000" viewBox="0 0 256 256"><path d="M230.92,212c-15.23-26.33-38.7-45.21-66.09-54.16a72,72,0,1,0-73.66,0C63.78,166.78,40.31,185.66,25.08,212a8,8,0,1,0,13.85,8c18.84-32.56,52.14-52,89.07-52s70.23,19.44,89.07,52a8,8,0,1,0,13.85-8ZM72,96a56,56,0,1,1,56,56A56.06,56.06,0,0,1,72,96Z"></path></svg>
-                Edit Profile
-              </button>
-              {% endif %}
-            {% if current_user.role_admin() %}
-            <button class="user-popup-button" data-admin-url="{{url_for('admin.admin')}}" onclick="navigateToAdmin()">
-                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="#000000" viewBox="0 0 256 256"><path d="M232,120H215.63a87.27,87.27,0,0,0-7.74-28.88l14.18-8.19a8,8,0,0,0-8-13.86l-14.2,8.2a88.78,88.78,0,0,0-21.14-21.14l8.2-14.2a8,8,0,0,0-13.86-8l-8.19,14.18A87.27,87.27,0,0,0,136,40.37V24a8,8,0,0,0-16,0V40.37a87.27,87.27,0,0,0-28.88,7.74L82.93,33.93a8,8,0,0,0-13.86,8l8.2,14.2A88.78,88.78,0,0,0,56.13,77.27l-14.2-8.2a8,8,0,0,0-8,13.86l14.18,8.19A87.27,87.27,0,0,0,40.37,120H24a8,8,0,0,0,0,16H40.37a87.27,87.27,0,0,0,7.74,28.88l-14.18,8.19a8,8,0,0,0,4,14.93,7.92,7.92,0,0,0,4-1.07l14.2-8.2a88.78,88.78,0,0,0,21.14,21.14l-8.2,14.2a8,8,0,0,0,13.86,8l8.19-14.18A87.27,87.27,0,0,0,120,215.63V232a8,8,0,0,0,16,0V215.63a87.27,87.27,0,0,0,28.88-7.74l8.19,14.18a8,8,0,0,0,13.86-8l-8.2-14.2a88.78,88.78,0,0,0,21.14-21.14l14.2,8.2A8,8,0,0,0,225,184a8,8,0,0,0-2.92-10.93l-14.18-8.19A87.27,87.27,0,0,0,215.63,136H232a8,8,0,0,0,0-16ZM128,56a72.08,72.08,0,0,1,71.54,64H132.62L99.16,62.05A71.58,71.58,0,0,1,128,56ZM56,128A72,72,0,0,1,85.31,70.06L118.76,128,85.31,185.94A72,72,0,0,1,56,128Zm72,72A71.58,71.58,0,0,1,99.16,194L132.62,136h66.92A72.08,72.08,0,0,1,128,200Z"></path></svg>
-                Settings
-            </button>
-            {% endif %}
-            {% if current_user.role_admin() %}
-            <button class="user-popup-button" onclick="window.location.href='{{url_for('tasks.get_tasks_status')}}'">
-                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="#000000" viewBox="0 0 256 256"><path d="M149.61,85.71l-89.6,88a8,8,0,0,1-11.22,0L10.39,136a8,8,0,1,1,11.22-11.41L54.4,156.79l84-82.5a8,8,0,1,1,11.22,11.42Zm96.1-11.32a8,8,0,0,0-11.32-.1l-84,82.5-18.83-18.5a8,8,0,0,0-11.21,11.42l24.43,24a8,8,0,0,0,11.22,0l89.6-88A8,8,0,0,0,245.71,74.39Z"></path></svg>
-                Server Tasks
-            </button>            {% endif %}
-            {% if not current_user.is_anonymous %}
-            <button class="user-popup-button" onclick="window.location.href='{{url_for('web.logout')}}'">
-                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="#000000" viewBox="0 0 256 256"><path d="M120,216a8,8,0,0,1-8,8H48a8,8,0,0,1-8-8V40a8,8,0,0,1,8-8h64a8,8,0,0,1,0,16H56V208h56A8,8,0,0,1,120,216Zm109.66-93.66-40-40a8,8,0,0,0-11.32,11.32L204.69,120H112a8,8,0,0,0,0,16h92.69l-26.35,26.34a8,8,0,0,0,11.32,11.32l40-40A8,8,0,0,0,229.66,122.34Z"></path></svg>
-                Sign Out
-            </button> 
-            {% endif %}
-            </div>
-          </details>
-          </div>
-        </div>
       </div>
+    </div>
 
 
 {% if request.endpoint == 'web.index' or request.endpoint == 'web.books' or request.endpoint == 'web.books_list' or request.endpoint == 'admin.admin' or request.endpoint == 'search.advanced_search_form' %}
@@ -287,6 +243,15 @@
   </details>
 
   <details class="filter-section" open>
+    <summary class="filter-section-title">Progress</summary>
+    <div class="filter-options">
+      <label><input type="checkbox" data-filter-type="progress" data-filter-value="unstarted"> Not Started</label>
+      <label><input type="checkbox" data-filter-type="progress" data-filter-value="inprogress"> In Progress</label>
+      <label><input type="checkbox" data-filter-type="progress" data-filter-value="finished"> Finished</label>
+    </div>
+  </details>
+
+  <details class="filter-section" open>
     <summary class="filter-section-title">Published</summary>
     <div class="filter-options">
       <label><input type="checkbox" data-filter-type="pubdate" data-filter-value="2"> Last 2 years</label>
@@ -354,9 +319,9 @@
 <div id="popover-overlay"></div>
 <div class="main-content-area">
     <div class="action-bar">{% if request.endpoint in ('web.index', 'web.books', 'web.books_list') %}<div class="action-bar-group"><button type="button" id="mobile-filters-toggle" class="sort-button mobile-filters-btn">
-      <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="#581C1C" viewBox="0 0 256 256"><path d="M200,136a8,8,0,0,1-8,8H64a8,8,0,0,1,0-16H192A8,8,0,0,1,200,136Zm32-56H24a8,8,0,0,0,0,16H232a8,8,0,0,0,0-16Zm-80,96H104a8,8,0,0,0,0,16h48a8,8,0,0,0,0-16Z"></path></svg>
-      Filters
-    </button>{% block sort_control %}{% endblock %}</div>{% endif %}{% block action_bar %}{% endblock %}{% if not g.get('setup_mode') and page not in ('login', 'register') and (current_user.is_authenticated or g.allow_anonymous) %}<details class="user-popover" id="mobile-user-popover">
+      <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="#581C1C" viewBox="0 0 256 256"><path d="M230.6,49.53A15.81,15.81,0,0,0,216,40H40A16,16,0,0,0,28.19,66.76l.08.09L96,139.17V216a16,16,0,0,0,24.87,13.32l32-21.34A16,16,0,0,0,160,194.66V139.17l67.74-72.32.08-.09A15.8,15.8,0,0,0,230.6,49.53ZM40,56h0Zm106.18,74.58A8,8,0,0,0,144,136v58.66L112,216V136a8,8,0,0,0-2.16-5.47L40,56H216Z"></path></svg>
+      Filter
+    </button>{% block sort_control %}{% endblock %}</div>{% endif %}{% block action_bar %}{% endblock %}<div class="action-bar-group">{% block search_control %}{% endblock %}{% if not g.get('setup_mode') and request.endpoint in ('web.index', 'web.books', 'web.books_list') and (current_user.is_authenticated or g.allow_anonymous) %}<details class="user-popover" id="mobile-user-popover">
       <summary class="nav-button">
          <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" fill="#000000" viewBox="0 0 256 256"><path d="M128,24A104,104,0,1,0,232,128,104.11,104.11,0,0,0,128,24ZM74.08,197.5a64,64,0,0,1,107.84,0,87.83,87.83,0,0,1-107.84,0ZM96,120a32,32,0,1,1,32,32A32,32,0,0,1,96,120Zm97.76,66.41a79.66,79.66,0,0,0-36.06-28.75,48,48,0,1,0-59.4,0,79.66,79.66,0,0,0-36.06,28.75,88,88,0,1,1,131.52,0Z"></path></svg>
       </summary>
@@ -405,7 +370,7 @@
         </button>
         {% endif %}
       </div>
-    </details>{% endif %}</div>
+    </details>{% endif %}</div></div>
       <div class="main-content-wrapper">{% block body %}{% endblock %}</div>
 </div>
 
@@ -460,6 +425,24 @@
         document.querySelectorAll('.user-popover > summary').forEach(function(el) {
           el.classList.toggle('active', onAccountPage);
         });
+
+        // Slide the shared highlight pill to whichever nav-button just
+        // became active. Positioned in the same padding-box coordinate
+        // space as the buttons themselves (both are children of
+        // .navigation-items), expanded 7px on every side to match the
+        // pill's previous per-button ::before inset.
+        var pill = document.getElementById('nav-active-pill');
+        var activeBtn = document.querySelector('.navigation-items > .nav-button.active');
+        if (pill && activeBtn) {
+          var inset = 7;
+          pill.style.opacity = '1';
+          pill.style.left = (activeBtn.offsetLeft - inset) + 'px';
+          pill.style.top = (activeBtn.offsetTop - inset) + 'px';
+          pill.style.width = (activeBtn.offsetWidth + inset * 2) + 'px';
+          pill.style.height = (activeBtn.offsetHeight + inset * 2) + 'px';
+        } else if (pill) {
+          pill.style.opacity = '0';
+        }
       };
       window.updateNavActiveState();
     </script>
@@ -508,13 +491,53 @@
           closeAll();
         });
 
-        // Click outside closes details popovers
-        document.addEventListener('click', function(e) {
+        // Click outside closes details popovers (Sort dropdown, profile
+        // menu, etc.) — and, same as the mobile search bar's tap-outside
+        // handling, that outside tap shouldn't ALSO activate whatever it
+        // landed on (e.g. opening a book whose cover happened to be under
+        // an open profile menu). Closing, and the decision to suppress,
+        // both happen at pointerdown in the capture phase — before the
+        // click that would otherwise reach that target even fires. A flag
+        // carries the decision forward to the click listener below, since
+        // click is a separate, later event and by the time it arrives the
+        // popover is already closed, so re-checking state then is too late
+        // to tell an intercepted tap apart from a normal one. The click
+        // listener also stays as a fallback for keyboard-triggered
+        // activation (Enter/Space), which has no pointerdown of its own to
+        // hook, and deliberately does NOT suppress in that fallback case —
+        // a keyboard user tabbing to and activating some other control is
+        // intentional, not an accidental tap position.
+        function openDetailsPopovers() {
+          return document.querySelectorAll('details.sort-dropdown[open], details.user-popover[open], details.detail-icon-dropdown[open], details.detail-action-dropdown[open]');
+        }
+        var suppressNextPopoverClick = false;
+        document.addEventListener('pointerdown', function(e) {
           if (e.target.closest('summary')) return;
-          document.querySelectorAll('details.sort-dropdown[open], details.user-popover[open], details.detail-icon-dropdown[open], details.detail-action-dropdown[open]').forEach(function(d) {
+          var closedAny = false;
+          openDetailsPopovers().forEach(function(d) {
+            if (!d.contains(e.target)) {
+              d.removeAttribute('open');
+              closedAny = true;
+            }
+          });
+          if (closedAny) {
+            suppressNextPopoverClick = true;
+            e.preventDefault();
+            e.stopPropagation();
+          }
+        }, true);
+        document.addEventListener('click', function(e) {
+          if (suppressNextPopoverClick) {
+            suppressNextPopoverClick = false;
+            e.preventDefault();
+            e.stopPropagation();
+            return;
+          }
+          if (e.target.closest('summary')) return;
+          openDetailsPopovers().forEach(function(d) {
             if (!d.contains(e.target)) d.removeAttribute('open');
           });
-        });
+        }, true);
 
         // Escape closes everything
         document.addEventListener('keydown', function(e) {

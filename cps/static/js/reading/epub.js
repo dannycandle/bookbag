@@ -49,6 +49,28 @@ var reader;
     var progressDiv = document.getElementById("progress");
     var pagesDiv = document.getElementById("pages-count");
 
+    // Saves reading progress to the server so it can show up as a progress
+    // bar on the books grid. Debounced so rapid page-flipping only sends the
+    // last value once the reader settles, and skipped entirely if the
+    // rounded percentage hasn't actually changed since the last save.
+    var lastSavedPercent = null;
+    var saveProgressTimer = null;
+    function saveProgress(percentage) {
+        if (calibre.useBookmarks !== "true" || !calibre.progressUrl) return;
+        var rounded = Math.round(percentage * 100);
+        if (rounded === lastSavedPercent) return;
+        if (saveProgressTimer) clearTimeout(saveProgressTimer);
+        saveProgressTimer = setTimeout(function () {
+            lastSavedPercent = rounded;
+            var csrftoken = $("input[name='csrf_token']").val();
+            $.ajax(calibre.progressUrl, {
+                method: "post",
+                data: { percent: rounded },
+                headers: { "X-CSRFToken": csrftoken },
+            });
+        }, 2000);
+    }
+
     reader.book.ready.then(() => {
         var locations_key = reader.book.key() + "-locations";
         var position_key = "calibre.reader.position." + reader.book.key();
@@ -70,6 +92,7 @@ var reader;
 
                 reader.rendition.on("relocated", (location) => {
                     progressDiv.textContent = Math.round(location.end.percentage * 100) + "%";
+                    saveProgress(location.end.percentage);
 
                     var current = reader.book.locations.locationFromCfi(location.start.cfi) || 0;
                     var total = reader.book.locations.length() || 0;

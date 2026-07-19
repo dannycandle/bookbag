@@ -23,7 +23,7 @@ import json
 import mimetypes
 import random
 import time
-from datetime import datetime
+from datetime import datetime, timezone
 import chardet  # dependency of requests
 import copy
 from importlib.metadata import metadata
@@ -177,6 +177,26 @@ def set_bookmark(book_id, book_format):
     ub.session.merge(l_bookmark)
     ub.session_commit("Bookmark for user {} in book {} created".format(current_user.id, book_id))
     return "", 201
+
+
+@web.route("/ajax/progress/<int:book_id>/<book_format>", methods=['POST'])
+@user_login_required
+def set_reading_progress(book_id, book_format):
+    try:
+        percent = max(0.0, min(100.0, float(request.form["percent"])))
+    except (KeyError, ValueError):
+        return "", 400
+    existing = ub.session.query(ub.ReadingProgress).filter(and_(ub.ReadingProgress.user_id == int(current_user.id),
+                                                                 ub.ReadingProgress.book_id == book_id,
+                                                                 ub.ReadingProgress.format == book_format)).first()
+    if existing:
+        existing.percent = percent
+        ub.session.merge(existing)
+    else:
+        ub.session.merge(ub.ReadingProgress(user_id=current_user.id, book_id=book_id,
+                                            format=book_format, percent=percent))
+    ub.session_commit("Reading progress for user {} book {} set to {}%".format(current_user.id, book_id, percent))
+    return "", 204
 
 
 @web.route("/ajax/toggleread/<int:book_id>", methods=['POST'])
@@ -345,12 +365,14 @@ def query_char_list(data_colum, db_link):
     return results
 
 
-def get_sort_function(sort_param, data):
+def get_sort_function(sort_param, data, default='new'):
     order = [db.Books.timestamp.desc()]
     if sort_param == 'stored':
         sort_param = current_user.get_view_property(data, 'stored')
     else:
         current_user.set_view_property(data, 'stored', sort_param)
+    if sort_param is None:
+        sort_param = 'new' if default == 'recent' and config.config_read_column else default
     if sort_param == 'pubnew':
         order = [db.Books.pubdate.desc()]
     if sort_param == 'pubold':
@@ -375,8 +397,12 @@ def get_sort_function(sort_param, data):
         order = [func.count(ub.Downloads.book_id).desc()]
     if sort_param == 'hotasc':
         order = [func.count(ub.Downloads.book_id).asc()]
-    if sort_param is None:
-        sort_param = "new"
+    if sort_param == 'recent' and not config.config_read_column:
+        order = [ub.ReadBook.last_time_started_reading.desc()]
+    if sort_param == 'progdesc':
+        order = [ub.ReadingProgress.percent.desc().nullslast()]
+    if sort_param == 'progasc':
+        order = [ub.ReadingProgress.percent.asc().nullslast()]
     return order, sort_param
 
 
@@ -977,6 +1003,8 @@ def books(page):
     rating_vals = _parse_ids(request.args.get('rating'))
     pubdate_vals = _parse_ids(request.args.get('pubdate'))
     shelf_ids = _parse_ids(request.args.get('shelf'))
+    progress_param = request.args.get('progress')
+    progress_vals = [v.strip() for v in progress_param.split(',') if v.strip()] if progress_param else []
     query = request.args.get('query', '').strip()
     filters = []
     if shelf_ids:
@@ -1024,8 +1052,18 @@ def books(page):
             conditions.append(pub_year < year - 20)
         if conditions:
             filters.append(or_(*conditions))
+    if progress_vals:
+        conditions = []
+        if 'unstarted' in progress_vals:
+            conditions.append(ub.ReadingProgress.percent.is_(None))
+        if 'inprogress' in progress_vals:
+            conditions.append(and_(ub.ReadingProgress.percent > 0, ub.ReadingProgress.percent < 99))
+        if 'finished' in progress_vals:
+            conditions.append(ub.ReadingProgress.percent >= 99)
+        if conditions:
+            filters.append(or_(*conditions))
     sort_param = (request.args.get('sort') or 'stored').lower()
-    order = get_sort_function(sort_param, "newest")
+    order = get_sort_function(sort_param, "newest", default='recent')
     db_filter = and_(*filters) if filters else True
     filter_params = {k: v for k, v in request.args.items() if k != 'page'}
     filter_qs = '&'.join('{}={}'.format(k, v) for k, v in filter_params.items())
@@ -1033,9 +1071,23 @@ def books(page):
                                                            True, config.config_read_column,
                                                            db.books_series_link,
                                                            db.Books.id == db.books_series_link.c.book,
-                                                           db.Series)
+                                                           db.Series,
+                                                           ub.ReadingProgress,
+                                                           and_(db.Books.id == ub.ReadingProgress.book_id,
+                                                                ub.ReadingProgress.user_id == int(current_user.id),
+                                                                ub.ReadingProgress.format == 'EPUB'))
+    progress = {}
+    if current_user.is_authenticated:
+        book_ids_on_page = [e.Books.id for e in entries]
+        if book_ids_on_page:
+            progress_rows = ub.session.query(ub.ReadingProgress.book_id, ub.ReadingProgress.percent).filter(
+                ub.ReadingProgress.user_id == int(current_user.id),
+                ub.ReadingProgress.format == 'EPUB',
+                ub.ReadingProgress.book_id.in_(book_ids_on_page)).all()
+            progress = {row.book_id: row.percent for row in progress_rows}
     return render_title_template('index.html', random=randm, entries=entries, pagination=pagination,
-                                 title=_("Books"), page="newest", order=order[1], filter_qs=filter_qs)
+                                 title=_("Books"), page="newest", order=order[1], filter_qs=filter_qs,
+                                 progress=progress)
 
 @login_required_if_no_ano
 def books_list(data, sort_param, book_id, page):
@@ -1899,6 +1951,17 @@ def read_book(book_id, book_format):
         return redirect(url_for("web.index"))
 
     book.ordered_authors = calibre_db.order_authors([book], False)
+
+    if current_user.is_authenticated and not config.config_read_column:
+        book_read = ub.session.query(ub.ReadBook).filter(
+            ub.ReadBook.user_id == int(current_user.id),
+            ub.ReadBook.book_id == book_id).first()
+        if not book_read:
+            book_read = ub.ReadBook(user_id=current_user.id, book_id=book_id)
+        book_read.last_time_started_reading = datetime.now(timezone.utc)
+        book_read.times_started_reading = (book_read.times_started_reading or 0) + 1
+        ub.session.merge(book_read)
+        ub.session_commit("Book {} last-opened timestamp updated".format(book_id))
 
     # check if book has a bookmark
     bookmark = None
