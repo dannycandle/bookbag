@@ -19,8 +19,14 @@
 <div class="app-wrapper">
 {% if not g.get('setup_mode') and page not in ('login', 'register') %}
 {% if current_user.is_authenticated or g.allow_anonymous %}
+<div id="nav-slot">
+  {% if page in ('book', 'me', 'admin') %}
+    <button type="button" class="page-close-btn" onclick="closeCurrentPage('{{ url_for('web.books') }}')" aria-label="{{ _('Close') }}">
+      <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="currentColor" viewBox="0 0 256 256"><path d="M205.66,194.34a8,8,0,0,1-11.32,11.32L128,139.31,61.66,205.66a8,8,0,0,1-11.32-11.32L116.69,128,50.34,61.66A8,8,0,0,1,61.66,50.34L128,116.69l66.34-66.35a8,8,0,0,1,11.32,11.32L139.31,128Z"></path></svg>
+    </button>
+  {% else %}
     <div id="navbar">
-      <div id="navbar-menus-wrapper">        
+      <div id="navbar-menus-wrapper">
         <div class="navigation-items">
             <div class="nav-active-pill" id="nav-active-pill"></div>
             <button id="nav-books" class="nav-button" onclick="navigateToBooks()" data-books-url="{{url_for('web.books')}}">
@@ -60,6 +66,8 @@
         </div>
       </div>
     </div>
+  {% endif %}
+</div>
 
 
 {% if request.endpoint == 'web.index' or request.endpoint == 'web.books' or request.endpoint == 'web.books_list' or request.endpoint == 'admin.admin' or request.endpoint == 'search.advanced_search_form' %}
@@ -645,6 +653,14 @@
             currentActionBar.innerHTML = newActionBar.innerHTML;
           }
 
+          // 3b. Replace nav slot (bottom navbar, or the close button it's
+          // swapped out for on book detail / edit profile / settings)
+          var newNavSlot = doc.querySelector('#nav-slot');
+          var currentNavSlot = document.querySelector('#nav-slot');
+          if (newNavSlot && currentNavSlot) {
+            currentNavSlot.innerHTML = newNavSlot.innerHTML;
+          }
+
           // 4. Replace main content
           var newMainContent = doc.querySelector('.main-content-wrapper');
           var currentMainContent = document.querySelector('.main-content-wrapper');
@@ -680,6 +696,19 @@
           console.error('AJAX nav failed, falling back:', err);
           window.location.href = url;
         });
+    };
+
+    // --- Close button (book detail, edit profile, settings) ---
+    // These pages are always entered from somewhere in-app (a book cover,
+    // the profile menu), so browser history is the natural "close" target.
+    // Falls back to the books list only if there's no usable in-app history
+    // (e.g. the page was opened directly via URL).
+    window.closeCurrentPage = function(fallbackUrl) {
+      if (window.history.length > 1 && document.referrer && document.referrer.indexOf(window.location.origin) === 0) {
+        window.history.back();
+      } else {
+        window.location.href = fallbackUrl;
+      }
     };
 
     // --- Books button ---

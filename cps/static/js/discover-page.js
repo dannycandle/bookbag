@@ -5,41 +5,7 @@ window.initDiscoverPage = function() {
     documentListeners.push({ event: event, handler: handler });
   }
 
-  // Assigned by the hero IIFE below if a Spotlight hero exists on this page;
-  // stay as no-ops otherwise. Called by the vertical section-paging block
-  // further down whenever the hero scrolls into/out of view, so the
-  // app-wide backdrop only shows while the hero itself is the active slide.
-  var showHeroBackdrop = function() {};
-  var hideHeroBackdrop = function() {};
-
-  // --- Per-row prev/next scroll buttons ---
   var rowScrollCleanups = [];
-  document.querySelectorAll('.discover-row-scroll').forEach(function(rowEl) {
-    var track = rowEl.querySelector('.discover-row-track');
-    var prev = rowEl.querySelector('.discover-scroll-prev');
-    var next = rowEl.querySelector('.discover-scroll-next');
-    if (!track) return;
-
-    function scrollByCards(dir) {
-      var card = track.querySelector('.discover-card');
-      var cardWidth = card ? card.getBoundingClientRect().width : 160;
-      var gap = 15;
-      // One card at a time — matches the track's scroll-snap-type: x
-      // mandatory, so a click always lands cleanly on the next snap point.
-      track.scrollBy({ left: dir * (cardWidth + gap), behavior: 'smooth' });
-    }
-
-    function onPrev() { scrollByCards(-1); }
-    function onNext() { scrollByCards(1); }
-
-    if (prev) prev.addEventListener('click', onPrev);
-    if (next) next.addEventListener('click', onNext);
-
-    rowScrollCleanups.push(function() {
-      if (prev) prev.removeEventListener('click', onPrev);
-      if (next) next.removeEventListener('click', onNext);
-    });
-  });
 
   // --- Book popover ---
   // Adapted from author.html's inline popover script. The one deliberate
@@ -170,85 +136,51 @@ window.initDiscoverPage = function() {
     };
   })();
 
-  // --- Hero slider (Spotlight) ---
-  var heroCleanup = null;
-  (function() {
-    var hero = document.querySelector('.discover-hero');
-    if (!hero) return;
-    var track = hero.querySelector('.discover-hero-track');
-    var slides = hero.querySelectorAll('.discover-hero-slide');
-    var prevBtn = hero.querySelector('.discover-hero-prev');
-    var nextBtn = hero.querySelector('.discover-hero-next');
-    if (!track || !slides.length) return;
+  // --- App-wide backdrop ---
+  // Shared by the hero and every row: whichever section is currently in
+  // view (see the active-section tracking below) keeps this backdrop set to
+  // a blurred version of whichever book is currently centered within it —
+  // the hero's active Spotlight card, or a row's closest-to-center cover.
+  // Two stacked layers crossfaded via the CSS opacity transition on
+  // .discover-app-backdrop.
+  var appWrapper = document.querySelector('.app-wrapper');
+  var appBackdropA = null;
+  var appBackdropB = null;
+  if (appWrapper) {
+    appBackdropA = document.createElement('div');
+    appBackdropA.className = 'discover-app-backdrop';
+    appBackdropB = document.createElement('div');
+    appBackdropB.className = 'discover-app-backdrop';
+    appWrapper.insertBefore(appBackdropB, appWrapper.firstChild);
+    appWrapper.insertBefore(appBackdropA, appWrapper.firstChild);
+  }
 
-    function slideImgUrl(i) {
-      var slideBackdrop = slides[i] && slides[i].querySelector('.discover-hero-backdrop');
-      if (!slideBackdrop) return null;
-      var match = /url\(["']?([^"')]+)["']?\)/.exec(slideBackdrop.style.backgroundImage);
-      return match ? match[1] : null;
-    }
+  var frontLayer = null;
+  var currentBackdropImage = null;
+  var hasRevealedBackdrop = false;
 
-    // Preload every slide's backdrop image up front, slide 0 excepted (see
-    // below) — without this, the first time a given image is assigned as
-    // the app-wide backdrop's background-image, the browser has to
-    // fetch/decode it before it can apply filter:blur()+transform:scale()
-    // on top, and for a frame or two in between it can render at something
-    // closer to native size before the blur/scale kicks in.
-    slides.forEach(function(slide, i) {
-      if (i === 0) return;
-      var url = slideImgUrl(i);
-      if (url) {
-        var preload = new Image();
-        preload.src = url;
-      }
-    });
+  // Always waits for the image to actually be loaded (or already cached)
+  // before applying it — not just on the very first call. A previous
+  // version only did this for the hero's first slide specifically; now that
+  // rows feed this same function with covers that may not have been
+  // preloaded at all (lazy-loaded <img> tags), every caller needs the same
+  // safety, or the backdrop div can end up with a background-image the
+  // browser hasn't fetched yet and paint as nothing. For anything already
+  // loaded/cached this resolves essentially synchronously, so it doesn't
+  // add perceptible delay to normal crossfades.
+  function setBackdropImage(cssUrl) {
+    if (!appBackdropA || !cssUrl || cssUrl === currentBackdropImage) return;
+    var match = /url\(["']?([^"')]+)["']?\)/.exec(cssUrl);
+    var rawUrl = match ? match[1] : null;
 
-    // Full-screen height is handled generically for every .discover-slide
-    // (including this hero) by the vertical section-paging block below —
-    // no hero-specific height sync needed here any more.
-
-    // App-wide backdrop: injected into .app-wrapper (shared layout markup
-    // that navigateAjax never touches) so it must be explicitly removed in
-    // heroCleanup or it will silently persist on other pages. Two stacked
-    // layers, crossfaded via the CSS opacity transition on
-    // .discover-app-backdrop, kicked off the moment the closest card
-    // changes during a live 'scroll' event — not gated behind waiting for
-    // the scroll to fully stop, which is what made this feel sluggish
-    // before (that, and the backdrop having no transition of its own to
-    // begin with).
-    var appWrapper = document.querySelector('.app-wrapper');
-    var appBackdropA = null;
-    var appBackdropB = null;
-    if (appWrapper) {
-      appBackdropA = document.createElement('div');
-      appBackdropA.className = 'discover-app-backdrop';
-      appBackdropB = document.createElement('div');
-      appBackdropB.className = 'discover-app-backdrop';
-      appWrapper.insertBefore(appBackdropB, appWrapper.firstChild);
-      appWrapper.insertBefore(appBackdropA, appWrapper.firstChild);
-    }
-
-    function slideImg(i) {
-      var slideBackdrop = slides[i] && slides[i].querySelector('.discover-hero-backdrop');
-      return slideBackdrop ? slideBackdrop.style.backgroundImage : '';
-    }
-
-    // Discrete crossfade: with 2-3 cards visible at once there's no single
-    // clean "from/to" pair to interpolate continuously the way there was
-    // when exactly one slide filled the whole track — instead this just
-    // fades from whichever card was previously active to whichever one
-    // goToSlide() just made active. `instant` skips that fade for the very
-    // first reveal (see below) — fading in from nothing over 0.35s on a
-    // fresh page load reads as "still not showing the cover", not as a
-    // smooth transition, since there's no previous cover it's visibly
-    // replacing yet.
-    var frontLayer = null;
-    function setBackdropTo(i, instant) {
-      if (!appBackdropA) return;
+    function apply() {
+      var instant = !hasRevealedBackdrop;
+      hasRevealedBackdrop = true;
+      currentBackdropImage = cssUrl;
       var incoming = frontLayer === appBackdropA ? appBackdropB : appBackdropA;
       var outgoing = frontLayer === appBackdropA ? appBackdropA : appBackdropB;
       if (instant) incoming.style.transition = 'none';
-      incoming.style.backgroundImage = slideImg(i);
+      incoming.style.backgroundImage = cssUrl;
       incoming.style.opacity = 1;
       outgoing.style.opacity = 0;
       if (instant) {
@@ -258,50 +190,65 @@ window.initDiscoverPage = function() {
       frontLayer = incoming;
     }
 
-    // The very first reveal waits for slide 0's image to actually be loaded
-    // (or already cached) before showing it — unlike every later crossfade,
-    // it has had zero head start preloading, since it's the one shown
-    // immediately on page load. Without this, setBackdropTo(0) would assign
-    // a background-image the browser hasn't fetched yet, so the backdrop
-    // div paints as nothing and the page's plain background color shows
-    // through until the fetch finishes on its own.
-    var firstUrl = slideImgUrl(0);
-    if (firstUrl) {
-      var firstImg = new Image();
-      var firstRevealed = false;
-      function revealFirstBackdrop() {
-        if (firstRevealed) return;
-        firstRevealed = true;
-        setBackdropTo(0, true);
+    if (!rawUrl) { apply(); return; }
+    var img = new Image();
+    var done = false;
+    function finish() {
+      if (done) return;
+      done = true;
+      apply();
+    }
+    img.onload = finish;
+    img.onerror = finish;
+    img.src = rawUrl;
+    if (img.complete) finish();
+  }
+
+  // --- Active-section tracking ---
+  // Determines which .discover-slide is currently in view so the hero and
+  // row backdrop-trackers below know whether their own scroll updates
+  // should actually reach the shared backdrop right now, or whether they're
+  // just keeping their own "current book" bookkeeping current for whenever
+  // they do become the active section.
+  var activeSectionEl = null;
+  function isSectionActive(el) { return el === activeSectionEl; }
+
+  // --- Hero slider (Spotlight) ---
+  var heroCleanup = null;
+  var heroSectionEl = null;
+  var heroGetImage = function() { return null; };
+  (function() {
+    var hero = document.querySelector('.discover-hero');
+    if (!hero) return;
+    var track = hero.querySelector('.discover-hero-track');
+    var slides = hero.querySelectorAll('.discover-hero-slide');
+    if (!track || !slides.length) return;
+    heroSectionEl = hero;
+
+    function slideImg(i) {
+      var slideBackdrop = slides[i] && slides[i].querySelector('.discover-hero-backdrop');
+      return slideBackdrop ? slideBackdrop.style.backgroundImage : '';
+    }
+    function slideImgUrl(i) {
+      var match = /url\(["']?([^"')]+)["']?\)/.exec(slideImg(i) || '');
+      return match ? match[1] : null;
+    }
+
+    // Fire-and-forget preload for every slide so filter:blur()+
+    // transform:scale() never has to wait on a fetch/decode once a card
+    // becomes active. setBackdropImage's own load-check is what guarantees
+    // correctness even if a slide hasn't finished preloading yet; this is
+    // just a head start.
+    slides.forEach(function(slide, i) {
+      var url = slideImgUrl(i);
+      if (url) {
+        var preload = new Image();
+        preload.src = url;
       }
-      firstImg.onload = revealFirstBackdrop;
-      firstImg.onerror = revealFirstBackdrop;
-      firstImg.src = firstUrl;
-      if (firstImg.complete) revealFirstBackdrop();
-    } else {
-      setBackdropTo(0, true);
-    }
-
-    // Exposed to the vertical section-paging block below, so it can hide
-    // this backdrop when the hero scrolls out of view and restore it when
-    // scrolled back to it — without re-triggering a crossfade, since the
-    // active card (and therefore the image) hasn't necessarily changed.
-    hideHeroBackdrop = function() {
-      if (frontLayer) frontLayer.style.opacity = 0;
-    };
-    showHeroBackdrop = function() {
-      if (frontLayer) frontLayer.style.opacity = 1;
-    };
-
-    if (slides.length < 2) {
-      heroCleanup = function() {
-        if (appBackdropA) appBackdropA.remove();
-        if (appBackdropB) appBackdropB.remove();
-      };
-      return;
-    }
+    });
 
     var current = 0;
+    heroGetImage = function() { return slideImg(current); };
 
     function setActiveSlide(i) {
       slides.forEach(function(s, idx) { s.classList.toggle('active', idx === i); });
@@ -318,11 +265,6 @@ window.initDiscoverPage = function() {
       var target = (i + slides.length) % slides.length;
       slides[target].scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
     }
-
-    function onPrev() { goToSlide(current - 1); }
-    function onNext() { goToSlide(current + 1); }
-    if (prevBtn) prevBtn.addEventListener('click', onPrev);
-    if (nextBtn) nextBtn.addEventListener('click', onNext);
 
     // Clicking an inactive card brings it into focus. The active card's own
     // Read Now / Details links handle themselves normally — this handler
@@ -362,7 +304,7 @@ window.initDiscoverPage = function() {
       if (closestIndex === current) return;
       current = closestIndex;
       setActiveSlide(current);
-      setBackdropTo(current);
+      if (isSectionActive(hero)) setBackdropImage(slideImg(current));
     }
 
     var scrollRaf = null;
@@ -384,47 +326,93 @@ window.initDiscoverPage = function() {
       if (supportsScrollend) track.removeEventListener('scrollend', updateActiveFromScroll);
       if (scrollRaf) cancelAnimationFrame(scrollRaf);
       slides.forEach(function(s, i) { s.removeEventListener('click', slideHandlers[i]); });
-      if (prevBtn) prevBtn.removeEventListener('click', onPrev);
-      if (nextBtn) nextBtn.removeEventListener('click', onNext);
-      if (appBackdropA) appBackdropA.remove();
-      if (appBackdropB) appBackdropB.remove();
     };
   })();
 
-  // --- Hero backdrop visibility ---
-  // Only the hero -> first row transition snaps now (see .discover-hero +
-  // .discover-row.discover-slide in style.css); everything after that
-  // scrolls freely, and the right-edge page-dot nav is gone entirely. What's
-  // left here is just fading the hero's app-wide backdrop out once the hero
-  // itself scrolls out of view, and back in when scrolled back to it.
-  //
-  // Watches only the hero, not every .discover-slide — a previous version
-  // observed all of them and decided show/hide per entry ("is this the hero
-  // that just crossed 50%, or some other section?"). That worked when every
-  // section was forced to fill the whole viewport, since only one could
-  // ever be >50% visible at a time. Now that sections size to their own
-  // content, the hero and the row right after it can both be on screen at
-  // once, so both could cross 50% in the same observer batch — hero fires
-  // showHeroBackdrop(), then the row fires hideHeroBackdrop() right after,
-  // whichever order the browser happens to report them in. Watching only
-  // the hero's own ratio removes the other section from the decision
-  // entirely.
+  // --- Row backdrop tracking ---
+  // Mirrors the hero's own closest-card-to-center tracking, generalized to
+  // each row: while a row is the section currently in view, its app-wide
+  // backdrop follows whichever cover is nearest its track's center.
+  var rowSections = [];
+  document.querySelectorAll('.discover-row.discover-slide').forEach(function(rowEl) {
+    var track = rowEl.querySelector('.discover-row-track');
+    var cards = track ? track.querySelectorAll('.discover-card') : [];
+    if (!track || !cards.length) return;
+
+    function cardImg(card) {
+      var img = card.querySelector('img');
+      return img && img.src ? 'url("' + img.src + '")' : null;
+    }
+
+    var currentImg = cardImg(cards[0]);
+    function getImage() { return currentImg; }
+
+    function updateFromScroll() {
+      var trackRect = track.getBoundingClientRect();
+      var trackCenter = trackRect.left + trackRect.width / 2;
+      var closest = cards[0];
+      var closestDist = Infinity;
+      cards.forEach(function(c) {
+        var r = c.getBoundingClientRect();
+        var dist = Math.abs((r.left + r.width / 2) - trackCenter);
+        if (dist < closestDist) {
+          closestDist = dist;
+          closest = c;
+        }
+      });
+      var img = cardImg(closest);
+      if (!img || img === currentImg) return;
+      currentImg = img;
+      if (isSectionActive(rowEl)) setBackdropImage(currentImg);
+    }
+
+    var scrollRaf = null;
+    function onScroll() {
+      if (scrollRaf) return;
+      scrollRaf = requestAnimationFrame(function() {
+        scrollRaf = null;
+        updateFromScroll();
+      });
+    }
+    track.addEventListener('scroll', onScroll);
+    var supportsScrollend = 'onscrollend' in window;
+    if (supportsScrollend) track.addEventListener('scrollend', updateFromScroll);
+
+    rowSections.push({ el: rowEl, getImage: getImage });
+
+    rowScrollCleanups.push(function() {
+      track.removeEventListener('scroll', onScroll);
+      if (supportsScrollend) track.removeEventListener('scrollend', updateFromScroll);
+      if (scrollRaf) cancelAnimationFrame(scrollRaf);
+    });
+  });
+
+  // --- Section observer ---
+  // Watches every .discover-slide (hero + rows) and, whenever one crosses
+  // 50% visibility, marks it active and immediately pushes its current book
+  // to the shared backdrop.
   var sectionObserver = null;
   (function() {
     var wrapperEl = document.querySelector('.main-content-wrapper');
-    var heroSection = document.querySelector('.discover-hero');
-    if (!wrapperEl || !heroSection) return;
+    var sections = [];
+    if (heroSectionEl) sections.push({ el: heroSectionEl, getImage: function() { return heroGetImage(); } });
+    sections = sections.concat(rowSections);
+    if (!wrapperEl || !sections.length) return;
 
     sectionObserver = new IntersectionObserver(function(entries) {
       entries.forEach(function(entry) {
-        if (entry.intersectionRatio > 0.5) {
-          showHeroBackdrop();
-        } else {
-          hideHeroBackdrop();
+        if (entry.intersectionRatio <= 0.5) return;
+        var match = null;
+        for (var i = 0; i < sections.length; i++) {
+          if (sections[i].el === entry.target) { match = sections[i]; break; }
         }
+        if (!match) return;
+        activeSectionEl = match.el;
+        var img = match.getImage();
+        if (img) setBackdropImage(img);
       });
     }, { root: wrapperEl, threshold: 0.5 });
-    sectionObserver.observe(heroSection);
+    sections.forEach(function(s) { sectionObserver.observe(s.el); });
   })();
 
   return function destroyDiscoverPage() {
@@ -433,6 +421,8 @@ window.initDiscoverPage = function() {
     if (popoverCleanup) popoverCleanup();
     if (heroCleanup) heroCleanup();
     if (sectionObserver) sectionObserver.disconnect();
+    if (appBackdropA) appBackdropA.remove();
+    if (appBackdropB) appBackdropB.remove();
     documentListeners.forEach(function(entry) {
       document.removeEventListener(entry.event, entry.handler);
     });

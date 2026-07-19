@@ -479,8 +479,6 @@ def discover():
 
 
 def build_spotlight():
-    if not current_user.check_visibility(constants.SIDEBAR_RANDOM):
-        return []
     ids = [r.id for r in calibre_db.session.query(db.Books.id)
            .filter(calibre_db.common_filters())
            .order_by(db.Books.id).all()]
@@ -510,22 +508,33 @@ def build_discover_rows():
 
     already_read_ids = set()
     if read_tracking:
-        already_read_ids = {r.book_id for r in ub.session.query(ub.ReadBook.book_id)
-                             .filter(ub.ReadBook.user_id == int(current_user.id),
-                                     ub.ReadBook.read_status.in_(
-                                         [ub.ReadBook.STATUS_FINISHED, ub.ReadBook.STATUS_IN_PROGRESS]))}
+        already_read_ids = {r.book_id for r in ub.session.query(ub.ReadingProgress.book_id)
+                             .filter(ub.ReadingProgress.user_id == int(current_user.id))
+                             .group_by(ub.ReadingProgress.book_id)
+                             .having(func.max(ub.ReadingProgress.percent) > 95)}
 
-    # Continue Reading
-    if read_tracking and current_user.check_visibility(constants.SIDEBAR_READ_AND_UNREAD):
+    # Continue Reading — books with tracked reading progress that aren't essentially finished yet
+    if read_tracking:
+        progress = (ub.session.query(ub.ReadingProgress.book_id,
+                                      func.max(ub.ReadingProgress.percent).label('percent'),
+                                      func.max(ub.ReadingProgress.last_modified).label('last_modified'))
+                    .filter(ub.ReadingProgress.user_id == int(current_user.id))
+                    .group_by(ub.ReadingProgress.book_id)
+                    .having(and_(func.max(ub.ReadingProgress.percent) > 0,
+                                 func.max(ub.ReadingProgress.percent) < 95))
+                    .subquery())
         query = calibre_db.generate_linked_query(config.config_read_column, db.Books)
-        entries = (query.filter(ub.ReadBook.read_status == ub.ReadBook.STATUS_IN_PROGRESS)
+        entries = (query.join(progress, progress.c.book_id == db.Books.id)
+                   .add_columns(progress.c.percent)
                    .filter(calibre_db.common_filters())
-                   .order_by(ub.ReadBook.last_modified.desc())
+                   .order_by(progress.c.last_modified.desc())
                    .limit(20).all())
+        for entry in entries:
+            entry.Books.read_percent = round(entry.percent)
         add_row("continue_reading", _("Continue Reading"), entries)
 
     # Unfinished Series
-    if read_tracking and current_user.check_visibility(constants.SIDEBAR_READ_AND_UNREAD):
+    if read_tracking:
         read_case = case((ub.ReadBook.read_status.in_(
             [ub.ReadBook.STATUS_FINISHED, ub.ReadBook.STATUS_IN_PROGRESS]), 1), else_=0)
         series_progress = (calibre_db.session.query(
@@ -553,40 +562,66 @@ def build_discover_rows():
                     entries,
                     url_for('web.books_list', data='series', book_id=series_progress.id, sort_param='stored'))
 
-    # Because You Read {Author}
-    if read_tracking and current_user.check_visibility(constants.SIDEBAR_AUTHOR):
-        top_author = (calibre_db.session.query(db.Authors, func.count(db.Books.id).label('cnt'))
-                      .join(db.books_authors_link, db.Authors.id == db.books_authors_link.c.author)
-                      .join(db.Books, db.Books.id == db.books_authors_link.c.book)
-                      .join(ub.ReadBook, and_(ub.ReadBook.book_id == db.Books.id,
-                                              ub.ReadBook.user_id == int(current_user.id)))
-                      .filter(ub.ReadBook.read_status == ub.ReadBook.STATUS_FINISHED)
-                      .filter(calibre_db.common_filters())
-                      .group_by(db.Authors.id)
-                      .order_by(func.count(db.Books.id).desc())
-                      .first())
-        if top_author:
-            author = top_author[0]
+    # Because You Read {Title} — score other books by how many tags, the series, and
+    # the author they share with the most recently finished book, highest score first
+    if read_tracking:
+        last_finished = (ub.session.query(ub.ReadingProgress.book_id,
+                                           func.max(ub.ReadingProgress.last_modified).label('last_modified'))
+                          .filter(ub.ReadingProgress.user_id == int(current_user.id))
+                          .group_by(ub.ReadingProgress.book_id)
+                          .having(func.max(ub.ReadingProgress.percent) > 95)
+                          .order_by(func.max(ub.ReadingProgress.last_modified).desc())
+                          .first())
+        ref_book = calibre_db.get_filtered_book(last_finished.book_id) if last_finished else None
+        if ref_book:
+            ref_tag_ids = [t.id for t in ref_book.tags]
+            ref_series_ids = [s.id for s in ref_book.series]
+            ref_author_ids = [a.id for a in ref_book.authors]
+
+            tag_score = (calibre_db.session.query(db.books_tags_link.c.book,
+                                                   func.count(db.books_tags_link.c.tag).label('score'))
+                         .filter(db.books_tags_link.c.tag.in_(ref_tag_ids))
+                         .group_by(db.books_tags_link.c.book).subquery()) if ref_tag_ids else None
+            series_score = (calibre_db.session.query(db.books_series_link.c.book,
+                                                      func.count(db.books_series_link.c.series).label('score'))
+                            .filter(db.books_series_link.c.series.in_(ref_series_ids))
+                            .group_by(db.books_series_link.c.book).subquery()) if ref_series_ids else None
+            author_score = (calibre_db.session.query(db.books_authors_link.c.book,
+                                                      func.count(db.books_authors_link.c.author).label('score'))
+                            .filter(db.books_authors_link.c.author.in_(ref_author_ids))
+                            .group_by(db.books_authors_link.c.book).subquery()) if ref_author_ids else None
+        else:
+            tag_score = series_score = author_score = None
+
+        if ref_book and (tag_score is not None or series_score is not None or author_score is not None):
+            total_score = coalesce(tag_score.c.score, 0) if tag_score is not None else 0
+            total_score += coalesce(series_score.c.score, 0) if series_score is not None else 0
+            total_score += coalesce(author_score.c.score, 0) if author_score is not None else 0
+
             query = calibre_db.generate_linked_query(config.config_read_column, db.Books)
-            entries = (query.filter(db.Books.authors.any(db.Authors.id == author.id))
-                       .filter(~db.Books.id.in_(already_read_ids))
-                       .filter(calibre_db.common_filters())
-                       .order_by(db.Books.timestamp.desc())
+            query = query.filter(~db.Books.id.in_(already_read_ids))
+            if tag_score is not None:
+                query = query.outerjoin(tag_score, tag_score.c.book == db.Books.id)
+            if series_score is not None:
+                query = query.outerjoin(series_score, series_score.c.book == db.Books.id)
+            if author_score is not None:
+                query = query.outerjoin(author_score, author_score.c.book == db.Books.id)
+            entries = (query.filter(calibre_db.common_filters())
+                       .filter(total_score > 0)
+                       .order_by(total_score.desc(), db.Books.timestamp.desc())
                        .limit(20).all())
             add_row("because_you_read",
-                    _("Because you read %(author)s", author=author.name.replace('|', ',')),
-                    entries,
-                    url_for('web.books_list', data='author', book_id=author.id, sort_param='stored'))
+                    _("Because you read %(title)s", title=ref_book.title),
+                    entries)
 
     # Highly Rated
-    if current_user.check_visibility(constants.SIDEBAR_BEST_RATED):
-        query = calibre_db.generate_linked_query(config.config_read_column, db.Books)
-        entries = (query.filter(db.Books.ratings.any(db.Ratings.rating > 9))
-                   .filter(calibre_db.common_filters())
-                   .order_by(func.random())
-                   .limit(20).all())
-        add_row("highly_rated", _("Highly Rated"), entries,
-                url_for('web.books_list', data='rated', sort_param='stored'))
+    query = calibre_db.generate_linked_query(config.config_read_column, db.Books)
+    entries = (query.filter(db.Books.ratings.any(db.Ratings.rating > 9))
+               .filter(calibre_db.common_filters())
+               .order_by(func.random())
+               .limit(20).all())
+    add_row("highly_rated", _("Highly Rated"), entries,
+            url_for('web.books_list', data='rated', sort_param='stored'))
 
     # Recently Added
     query = calibre_db.generate_linked_query(config.config_read_column, db.Books)
@@ -596,31 +631,29 @@ def build_discover_rows():
     add_row("recently_added", _("Recently Added"), entries, url_for('web.books'))
 
     # Top Genres
-    if current_user.check_visibility(constants.SIDEBAR_CATEGORY):
-        top_tags = (calibre_db.session.query(db.Tags.id, db.Tags.name, func.count(db.Books.id).label('cnt'))
-                    .join(db.books_tags_link, db.Tags.id == db.books_tags_link.c.tag)
-                    .join(db.Books, db.Books.id == db.books_tags_link.c.book)
-                    .filter(calibre_db.common_filters())
-                    .group_by(db.Tags.id)
-                    .having(func.count(db.Books.id) >= 3)
-                    .order_by(func.count(db.Books.id).desc())
-                    .limit(5).all())
-        for tag in top_tags:
-            query = calibre_db.generate_linked_query(config.config_read_column, db.Books)
-            entries = (query.filter(db.Books.tags.any(db.Tags.id == tag.id))
-                       .filter(calibre_db.common_filters())
-                       .order_by(db.Books.timestamp.desc())
-                       .limit(20).all())
-            add_row("tag_{}".format(tag.id), tag.name, entries,
-                    url_for('web.books_list', data='category', book_id=tag.id, sort_param='stored'))
+    top_tags = (calibre_db.session.query(db.Tags.id, db.Tags.name, func.count(db.Books.id).label('cnt'))
+                .join(db.books_tags_link, db.Tags.id == db.books_tags_link.c.tag)
+                .join(db.Books, db.Books.id == db.books_tags_link.c.book)
+                .filter(calibre_db.common_filters())
+                .group_by(db.Tags.id)
+                .having(func.count(db.Books.id) >= 3)
+                .order_by(func.count(db.Books.id).desc())
+                .limit(5).all())
+    for tag in top_tags:
+        query = calibre_db.generate_linked_query(config.config_read_column, db.Books)
+        entries = (query.filter(db.Books.tags.any(db.Tags.id == tag.id))
+                   .filter(calibre_db.common_filters())
+                   .order_by(db.Books.timestamp.desc())
+                   .limit(20).all())
+        add_row("tag_{}".format(tag.id), tag.name, entries,
+                url_for('web.books_list', data='category', book_id=tag.id, sort_param='stored'))
 
     # Hidden Gems
-    if current_user.check_visibility(constants.SIDEBAR_RANDOM):
-        query = calibre_db.generate_linked_query(config.config_read_column, db.Books)
-        entries = (query.filter(calibre_db.common_filters())
-                   .order_by(func.random())
-                   .limit(20).all())
-        add_row("hidden_gems", _("Hidden Gems"), entries)
+    query = calibre_db.generate_linked_query(config.config_read_column, db.Books)
+    entries = (query.filter(calibre_db.common_filters())
+               .order_by(func.random())
+               .limit(20).all())
+    add_row("hidden_gems", _("Hidden Gems"), entries)
 
     return rows
 
@@ -1886,11 +1919,19 @@ def change_profile(kobo_support, local_oauth_check, oauth_status, translations, 
                                      registered_oauth=local_oauth_check,
                                      oauth_status=oauth_status)
 
-    val = 0
-    for key, __ in to_save.items():
-        if key.startswith('show'):
+    # user_edit.html no longer renders any "show<N>" sidebar-visibility
+    # checkboxes, so to_save never contains them — rebuilding sidebar_view
+    # from scratch on every save would silently zero it out for every user,
+    # every time they save their profile, with no way to restore it from the
+    # UI. Only rebuild it when the submitted form actually has at least one
+    # of those fields (e.g. if that section of the UI comes back later);
+    # otherwise leave the existing value untouched.
+    show_keys = [key for key in to_save if key.startswith('show')]
+    if show_keys:
+        val = 0
+        for key in show_keys:
             val += int(key[5:])
-    current_user.sidebar_view = val
+        current_user.sidebar_view = val
     if to_save.get("Show_detail_random"):
         current_user.sidebar_view += constants.DETAIL_RANDOM
 

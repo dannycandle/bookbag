@@ -6,7 +6,41 @@
 {% block body %}
 
 <div class="discover-page">
-  {% if not spotlight and not rows %}
+  <h1 class="discover-page-title">{{ _("Rediscover your library") }}</h1>
+  {% set continue_reading_row = rows | selectattr('key', 'equalto', 'continue_reading') | first %}
+  {% set hero_entries = continue_reading_row.entries if continue_reading_row else spotlight %}
+  {% set hero_title = _("Pick it back up") if continue_reading_row else _("Spotlight") %}
+  {% set hero_cta = _("Continue Reading") if continue_reading_row else _("Read Now") %}
+
+  {# Display order: Recently Added is pulled forward to sit right above
+     Because You Read, and Hidden Gems right below it (rather than their
+     natural backend build order) — a pure presentation choice, so it's
+     reordered here rather than in the row-building logic. #}
+  {% set recently_added_row = rows | selectattr('key', 'equalto', 'recently_added') | first %}
+  {% set hidden_gems_row = rows | selectattr('key', 'equalto', 'hidden_gems') | first %}
+  {% set has_because_you_read = (rows | selectattr('key', 'equalto', 'because_you_read') | list | length) > 0 %}
+  {% set display_rows = [] %}
+  {% for row in rows %}
+    {% if row.key == 'continue_reading' %}
+      {# shown in the hero instead #}
+    {% elif row.key == 'recently_added' and has_because_you_read %}
+      {# reinserted right before because_you_read below #}
+    {% elif row.key == 'hidden_gems' and has_because_you_read %}
+      {# reinserted right after because_you_read below #}
+    {% elif row.key == 'because_you_read' %}
+      {% if recently_added_row %}
+        {% set _ = display_rows.append(recently_added_row) %}
+      {% endif %}
+      {% set _ = display_rows.append(row) %}
+      {% if hidden_gems_row %}
+        {% set _ = display_rows.append(hidden_gems_row) %}
+      {% endif %}
+    {% else %}
+      {% set _ = display_rows.append(row) %}
+    {% endif %}
+  {% endfor %}
+
+  {% if not hero_entries and not rows %}
   <div class="empty-state">
     <span class="empty-state-brand">Bookbag</span>
     <img class="empty-state-illustration" src="{{ url_for('static', filename='img/new-beginnings.svg') }}" alt="Girl reading a book in a chair">
@@ -17,12 +51,12 @@
   </div>
   {% endif %}
 
-  {% if spotlight %}
+  {% if hero_entries %}
   <section class="discover-hero discover-slide">
-    <h2 class="discover-section-title">{{ _("Spotlight") }}</h2>
+    <h2 class="discover-section-title">{{ hero_title }}</h2>
     <div class="discover-hero-carousel">
       <div class="discover-hero-track">
-        {% for entry in spotlight %}
+        {% for entry in hero_entries %}
         <div class="discover-hero-slide">
           <div class="discover-hero-backdrop" style="background-image: url('{{ url_for('web.get_cover', book_id=entry.Books.id, resolution='og', c=entry.Books|last_modified) }}')"></div>
           <div class="discover-hero-content">
@@ -30,10 +64,16 @@
             <div class="discover-hero-info">
               <h3 class="discover-hero-title">{{ entry.Books.title }}</h3>
               <h4 class="discover-hero-author">{{ entry.Books.authors | map(attribute='name') | join(', ') }}</h4>
+              {% if continue_reading_row %}
+              <div class="discover-hero-progress">
+                <div class="discover-hero-progress-bar"><div class="discover-hero-progress-fill" style="width: {{ entry.Books.read_percent }}%;"></div></div>
+                <span class="discover-hero-progress-label">{{ _("%(percent)s%% read", percent=entry.Books.read_percent) }}</span>
+              </div>
+              {% endif %}
               <p class="discover-hero-description">{{ entry.Books.comments[0].text | striptags | truncate(280, end='...') if entry.Books.comments else '' }}</p>
               <div class="discover-hero-actions">
                 {% if entry.Books.data %}
-                <a class="btn-primary" href="{{ url_for('web.read_book', book_id=entry.Books.id, book_format=entry.Books.data[0].format) }}">{{ _("Read Now") }}</a>
+                <a class="btn-primary" href="{{ url_for('web.read_book', book_id=entry.Books.id, book_format=entry.Books.data[0].format) }}">{{ hero_cta }}</a>
                 {% endif %}
                 <a class="btn-secondary" href="{{ url_for('web.show_book', book_id=entry.Books.id) }}">{{ _("Details") }}</a>
               </div>
@@ -43,49 +83,56 @@
         {% endfor %}
       </div>
     </div>
-    {% if spotlight|length > 1 %}
-    <div class="discover-hero-nav-row">
-      <button type="button" class="discover-hero-nav discover-hero-prev" aria-label="{{ _('Previous') }}">&lsaquo;</button>
-      <button type="button" class="discover-hero-nav discover-hero-next" aria-label="{{ _('Next') }}">&rsaquo;</button>
-    </div>
-    {% endif %}
   </section>
   {% endif %}
 
-  {% for row in rows %}
-  <section class="discover-row discover-slide" data-row-key="{{ row.key }}">
+  {% for row in display_rows %}
+  {% set is_love_stories = row.title | lower == 'love stories' %}
+  <section class="discover-row discover-slide{% if is_love_stories %} discover-row-featured{% endif %}" data-row-key="{{ row.key }}">
     <div class="discover-row-header">
       <h2 class="discover-row-title">{{ row.title }}</h2>
-      {% if row.see_all_url %}
-      <a class="discover-row-see-all" href="{{ row.see_all_url }}">{{ _("See all") }}</a>
-      {% endif %}
     </div>
-    <div class="discover-row-scroll">
-      <button type="button" class="discover-scroll-btn discover-scroll-prev" aria-label="{{ _('Scroll left') }}">&lsaquo;</button>
-      <div class="discover-row-track">
-        {% for entry in row.entries %}
-        <div class="book-cover discover-card"
-        data-book-id="{{ entry.Books.id }}"
-        data-title="{{ entry.Books.title }}"
-        data-sort-title="{{ entry.Books.sort }}"
-        data-author="{{ entry.Books.authors | map(attribute='name') | join(', ') }}"
-        data-author-sort="{{ entry.Books.author_sort }}"
-        data-rating="{{ (entry.Books.ratings[0].rating / 2) if entry.Books.ratings else '' }}"
-        data-description="{{ entry.Books.comments[0].text | striptags | truncate(200, end='...') if entry.Books.comments else '' }}"
-        data-format="{{ entry.Books.data[0].format if entry.Books.data else '' }}"
-        data-read-url="{{ url_for('web.read_book', book_id=entry.Books.id, book_format=entry.Books.data[0].format) if entry.Books.data else '' }}"
-        data-detail-url="{{ url_for('web.show_book', book_id=entry.Books.id) }}"
-        data-tags="{{ entry.Books.tags | map(attribute='name') | join('||') }}"
-        data-languages="{{ entry.Books.languages | map(attribute='lang_code') | join('||') }}"
-        data-series="{{ entry.Books.series | map(attribute='name') | join('||') }}"
-        data-publishers="{{ entry.Books.publishers | map(attribute='name') | join('||') }}"
-        data-pubdate="{{ entry.Books.pubdate }}"
-        data-timestamp="{{ entry.Books.timestamp }}">
-          {{ image.book_cover(entry.Books) }}
+    <div class="discover-row-track{% if is_love_stories %} discover-row-track-snap{% endif %}">
+      {% for entry in row.entries %}
+      {% if row.key == 'because_you_read' or is_love_stories %}
+      <div class="discover-card discover-mini-hero-slide">
+        <div class="discover-mini-hero-content">
+          <div class="discover-mini-hero-cover">{{ image.book_cover(entry.Books) }}</div>
+          <div class="discover-mini-hero-info">
+            <h3 class="discover-mini-hero-title">{{ entry.Books.title }}</h3>
+            <h4 class="discover-mini-hero-author">{{ entry.Books.authors | map(attribute='name') | join(', ') }}</h4>
+            <p class="discover-mini-hero-description">{{ entry.Books.comments[0].text | striptags | truncate(190, end='...') if entry.Books.comments else '' }}</p>
+            <div class="discover-mini-hero-actions">
+              {% if entry.Books.data %}
+              <a class="btn-primary" href="{{ url_for('web.read_book', book_id=entry.Books.id, book_format=entry.Books.data[0].format) }}">{{ _("Read Now") }}</a>
+              {% endif %}
+              <a class="btn-secondary" href="{{ url_for('web.show_book', book_id=entry.Books.id) }}">{{ _("Details") }}</a>
+            </div>
+          </div>
         </div>
-        {% endfor %}
       </div>
-      <button type="button" class="discover-scroll-btn discover-scroll-next" aria-label="{{ _('Scroll right') }}">&rsaquo;</button>
+      {% else %}
+      <div class="book-cover discover-card"
+      data-book-id="{{ entry.Books.id }}"
+      data-title="{{ entry.Books.title }}"
+      data-sort-title="{{ entry.Books.sort }}"
+      data-author="{{ entry.Books.authors | map(attribute='name') | join(', ') }}"
+      data-author-sort="{{ entry.Books.author_sort }}"
+      data-rating="{{ (entry.Books.ratings[0].rating / 2) if entry.Books.ratings else '' }}"
+      data-description="{{ entry.Books.comments[0].text | striptags | truncate(200, end='...') if entry.Books.comments else '' }}"
+      data-format="{{ entry.Books.data[0].format if entry.Books.data else '' }}"
+      data-read-url="{{ url_for('web.read_book', book_id=entry.Books.id, book_format=entry.Books.data[0].format) if entry.Books.data else '' }}"
+      data-detail-url="{{ url_for('web.show_book', book_id=entry.Books.id) }}"
+      data-tags="{{ entry.Books.tags | map(attribute='name') | join('||') }}"
+      data-languages="{{ entry.Books.languages | map(attribute='lang_code') | join('||') }}"
+      data-series="{{ entry.Books.series | map(attribute='name') | join('||') }}"
+      data-publishers="{{ entry.Books.publishers | map(attribute='name') | join('||') }}"
+      data-pubdate="{{ entry.Books.pubdate }}"
+      data-timestamp="{{ entry.Books.timestamp }}">
+        {{ image.book_cover(entry.Books) }}
+      </div>
+      {% endif %}
+      {% endfor %}
     </div>
   </section>
   {% endfor %}
