@@ -120,6 +120,17 @@ body {
     border-color:transparent;
 }
 
+/* #navbar and .page-close-btn (its contents) are both position:fixed, so
+   neither would normally count as a flex item of .app-wrapper's row layout
+   at all — but the wrapper div around them is a plain in-flow block, which
+   DOES count, and being empty/zero-width still consumes one of the row's
+   gaps, pushing .main-content-area 12px right. display:contents removes the
+   wrapper's own box from layout so its children behave exactly as if they
+   were unwrapped. */
+#nav-slot {
+    display: contents;
+}
+
 .discover-app-backdrop {
     position: absolute;
     /* inset/scale are larger than the 10px border they need to bleed into
