@@ -43,7 +43,12 @@ window.initDiscoverPage = function() {
 
       detailsBtn.onclick = function() {
         var detailUrl = cover.dataset.detailUrl;
-        if (detailUrl) window.location.href = detailUrl;
+        if (!detailUrl) return;
+        if (window.openOverlayPage) {
+          window.openOverlayPage(detailUrl);
+        } else {
+          window.location.href = detailUrl;
+        }
       };
 
       popover.classList.remove('arrow-right');

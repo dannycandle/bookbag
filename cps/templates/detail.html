@@ -291,4 +291,9 @@
 {% block js %}
 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 <script src="{{ url_for('static', filename='js/details.js') }}"></script>
+<script>
+  if (window.initDetailsPage) {
+    window.__overlayPageDestroy = window.initDetailsPage();
+  }
+</script>
 {% endblock %}

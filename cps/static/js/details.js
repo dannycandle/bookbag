@@ -1,5 +1,14 @@
-(function() {
-  var csrfToken = document.querySelector('input[name="csrf_token"]').value;
+// Called on full page load and after opening as an overlay (see
+// window.openOverlayPage in layout.html) — returns a teardown function
+// for the latter case, since the overlay leaves the underlying page (and
+// this script's one document-level listener) alive when it closes.
+window.initDetailsPage = function() {
+  // Scoped to #page-overlay when present so this doesn't grab some other
+  // csrf_token input already on the page underneath (e.g. Books' upload
+  // form) — #page-overlay only exists when loaded as an overlay; a direct
+  // page load/refresh has no overlay and falls back to the whole document.
+  var root = document.getElementById('page-overlay') || document;
+  var csrfToken = root.querySelector('input[name="csrf_token"]').value;
 
   // Description read more/less
   var desc = document.getElementById('book-description');
@@ -160,13 +169,14 @@
     if (createKobo) createKobo.checked = false;
   }
 
+  function onDocumentClick(e) {
+    if (!shelfDropdown.contains(e.target)) {
+      shelfDropdown.removeAttribute('open');
+      resetCreateForm();
+    }
+  }
   if (shelfDropdown) {
-    document.addEventListener('click', function(e) {
-      if (!shelfDropdown.contains(e.target)) {
-        shelfDropdown.removeAttribute('open');
-        resetCreateForm();
-      }
-    });
+    document.addEventListener('click', onDocumentClick);
   }
 
   // Toggle to create form
@@ -222,4 +232,8 @@
       if (createError) createError.textContent = '';
     });
   }
-})();
+
+  return function destroyDetailsPage() {
+    if (shelfDropdown) document.removeEventListener('click', onDocumentClick);
+  };
+};

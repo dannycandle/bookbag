@@ -604,6 +604,40 @@
       next();
     }
 
+    // Replaces #nav-slot's innerHTML (bottom navbar <-> the close button
+    // it's swapped out for on book detail / edit profile / settings),
+    // preserving the sliding active-nav pill's position across the swap.
+    // The server always renders #nav-active-pill with no inline position,
+    // so a naive innerHTML replace recreates it from scratch — without
+    // this, it pops in at (0,0) and grows into place instead of sliding
+    // from its old spot like a toggle. Carry the old position over onto
+    // the new pill (transition disabled) before letting
+    // updateNavActiveState animate it to its real target.
+    function swapNavSlot(html) {
+      var currentNavSlot = document.querySelector('#nav-slot');
+      if (!currentNavSlot) return;
+
+      var oldPill = document.getElementById('nav-active-pill');
+      var oldPillPos = (oldPill && oldPill.style.opacity === '1') ? {
+        left: oldPill.style.left, top: oldPill.style.top,
+        width: oldPill.style.width, height: oldPill.style.height
+      } : null;
+
+      currentNavSlot.innerHTML = html;
+
+      var newPill = oldPillPos && document.getElementById('nav-active-pill');
+      if (newPill) {
+        newPill.style.transition = 'none';
+        newPill.style.opacity = '1';
+        newPill.style.left = oldPillPos.left;
+        newPill.style.top = oldPillPos.top;
+        newPill.style.width = oldPillPos.width;
+        newPill.style.height = oldPillPos.height;
+        void newPill.offsetWidth;
+        newPill.style.transition = '';
+      }
+    }
+
     // Patches everything except the main content area: body class,
     // sidebar, action bar, nav slot, url, title, popovers, active nav
     // highlight. Split out from the main-content swap so slideToPage can
@@ -640,35 +674,7 @@
       // 3b. Replace nav slot (bottom navbar, or the close button it's
       // swapped out for on book detail / edit profile / settings)
       var newNavSlot = doc.querySelector('#nav-slot');
-      var currentNavSlot = document.querySelector('#nav-slot');
-      if (newNavSlot && currentNavSlot) {
-        // The server always renders #nav-active-pill with no inline
-        // position, so replacing nav-slot's innerHTML recreates it from
-        // scratch — without this, it pops in at (0,0) and grows into
-        // place instead of sliding from its old spot like a toggle.
-        // Carry the old position over onto the new pill (transition
-        // disabled) before letting updateNavActiveState animate it to
-        // its real target below.
-        var oldPill = document.getElementById('nav-active-pill');
-        var oldPillPos = (oldPill && oldPill.style.opacity === '1') ? {
-          left: oldPill.style.left, top: oldPill.style.top,
-          width: oldPill.style.width, height: oldPill.style.height
-        } : null;
-
-        currentNavSlot.innerHTML = newNavSlot.innerHTML;
-
-        var newPill = oldPillPos && document.getElementById('nav-active-pill');
-        if (newPill) {
-          newPill.style.transition = 'none';
-          newPill.style.opacity = '1';
-          newPill.style.left = oldPillPos.left;
-          newPill.style.top = oldPillPos.top;
-          newPill.style.width = oldPillPos.width;
-          newPill.style.height = oldPillPos.height;
-          void newPill.offsetWidth;
-          newPill.style.transition = '';
-        }
-      }
+      if (newNavSlot) swapNavSlot(newNavSlot.innerHTML);
 
       // 4. Update browser URL
       history.pushState({ ajaxNav: true }, '', url);
@@ -695,6 +701,115 @@
           executePageScripts(currentPageScripts);
         }
       });
+    }
+
+    // --- Overlay pages (book detail, edit profile, settings) ---
+    // These open as a self-contained layer on top of whatever's currently
+    // showing (Books/Discover) instead of replacing it — the underlying
+    // page's DOM (scroll position, filters, everything) stays fully alive
+    // underneath and reappears instantly on close. Unlike navigateAjax,
+    // nothing about the underlying page (.main-content-wrapper, sidebar,
+    // action-bar, the shared #page-scripts) is ever touched; the overlay
+    // gets its own private copies of all of those instead.
+    var overlayEl = null;
+    var overlayDestroy = null;
+    var overlaySavedNavSlot = null;
+    var overlaySavedTitle = null;
+
+    window.openOverlayPage = function(url) {
+      if (overlayEl) teardownOverlay();
+
+      window.Popovers.closeAll();
+
+      fetch(url)
+        .then(function(r) { return r.text(); })
+        .then(function(html) {
+          var doc = new DOMParser().parseFromString(html, 'text/html');
+          var newSidebar = doc.querySelector('aside.sidebar');
+          var newActionBar = doc.querySelector('.action-bar');
+          var newMainContent = doc.querySelector('.main-content-wrapper');
+          var newNavSlot = doc.querySelector('#nav-slot');
+          var newPageScripts = doc.getElementById('page-scripts');
+          var newTitle = doc.querySelector('title');
+
+          overlayEl = document.createElement('div');
+          overlayEl.id = 'page-overlay';
+          overlayEl.className = 'page-overlay';
+
+          // aside.sidebar (e.g. Settings' anchor-nav) is adopted as its
+          // own private copy — never the live one, which belongs to
+          // whatever's underneath (Books' filter sidebar, or none).
+          if (newSidebar) overlayEl.appendChild(newSidebar);
+
+          var contentArea = document.createElement('div');
+          contentArea.className = 'main-content-area';
+
+          var actionBarEl = document.createElement('div');
+          actionBarEl.className = 'action-bar';
+          if (newActionBar) actionBarEl.innerHTML = newActionBar.innerHTML;
+
+          var mainWrapperEl = document.createElement('div');
+          mainWrapperEl.className = 'main-content-wrapper';
+          if (newMainContent) mainWrapperEl.innerHTML = newMainContent.innerHTML;
+
+          contentArea.appendChild(actionBarEl);
+          contentArea.appendChild(mainWrapperEl);
+          overlayEl.appendChild(contentArea);
+
+          // The fetched page's block-js content runs from its own
+          // private container, not the shared global #page-scripts —
+          // reusing that would clobber window.__booksPageDestroy and
+          // break the underlying page's own teardown.
+          var scriptsEl = document.createElement('div');
+          scriptsEl.style.display = 'none';
+          if (newPageScripts) scriptsEl.innerHTML = newPageScripts.innerHTML;
+          overlayEl.appendChild(scriptsEl);
+
+          document.querySelector('.app-wrapper').appendChild(overlayEl);
+
+          overlaySavedNavSlot = document.querySelector('#nav-slot').innerHTML;
+          if (newNavSlot) swapNavSlot(newNavSlot.innerHTML);
+
+          overlaySavedTitle = document.title;
+          if (newTitle) document.title = newTitle.textContent;
+
+          executePageScripts(mainWrapperEl, function() {
+            executePageScripts(scriptsEl, function() {
+              // If the page's init script set this (matching the
+              // initBooksPage/__booksPageDestroy convention), capture it
+              // as this overlay's own teardown and clear the shared slot
+              // immediately so it can't be confused with the underlying
+              // page's destroy function.
+              overlayDestroy = window.__overlayPageDestroy || null;
+              window.__overlayPageDestroy = null;
+            });
+          });
+
+          history.pushState({ overlay: true }, '', url);
+          window.Popovers.registerDetailsPopovers();
+        })
+        .catch(function(err) {
+          console.error('Overlay page load failed, falling back:', err);
+          window.location.href = url;
+        });
+    };
+
+    function teardownOverlay() {
+      if (!overlayEl) return;
+      if (overlayDestroy) {
+        overlayDestroy();
+        overlayDestroy = null;
+      }
+      overlayEl.remove();
+      overlayEl = null;
+      if (overlaySavedNavSlot !== null) {
+        swapNavSlot(overlaySavedNavSlot);
+        overlaySavedNavSlot = null;
+      }
+      if (overlaySavedTitle !== null) {
+        document.title = overlaySavedTitle;
+        overlaySavedTitle = null;
+      }
     }
 
     // General AJAX page navigation
@@ -883,6 +998,16 @@
     // Falls back to the books list only if there's no usable in-app history
     // (e.g. the page was opened directly via URL).
     window.closeCurrentPage = function(fallbackUrl) {
+      // If this page is an overlay, we pushed its history entry ourselves
+      // when opening it (openOverlayPage), so going back is always safe
+      // and instant — no need for the referrer heuristic below, which is
+      // a load-time-only browser property that doesn't reflect state
+      // reached via pushState and would otherwise wrongly fall through to
+      // a full hard navigation, defeating the point of the overlay.
+      if (overlayEl) {
+        window.history.back();
+        return;
+      }
       if (window.history.length > 1 && document.referrer && document.referrer.indexOf(window.location.origin) === 0) {
         window.history.back();
       } else {
@@ -967,7 +1092,7 @@
         return;
       }
 
-      window.navigateAjax(adminUrl);
+      window.openOverlayPage(adminUrl);
     }
 
     // --- Profile button ---
@@ -989,7 +1114,7 @@
         return;
       }
 
-      window.navigateAjax(profileUrl);
+      window.openOverlayPage(profileUrl);
     }
 
     // Fade-refresh any page's content area
@@ -1022,7 +1147,17 @@
 
     // Handle browser back/forward
     window.addEventListener('popstate', function(e) {
-      if (e.state && e.state.ajaxNav) {
+      // An open overlay means this popstate is the X button (or the
+      // browser's own back button) closing it — the underlying page is
+      // already fully alive, so just tear the overlay down instantly.
+      if (overlayEl) {
+        teardownOverlay();
+        return;
+      }
+      // Forward/back landing back on a now-stale overlay history entry
+      // (overlay already closed some other way) has nothing live to
+      // restore — fall back to a reload, same as the existing ajaxNav case.
+      if (e.state && (e.state.ajaxNav || e.state.overlay)) {
         window.location.reload();
       }
     });

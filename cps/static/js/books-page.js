@@ -423,8 +423,8 @@ window.initBooksPage = function() {
       detailsBtn.onclick = function() {
         var detailUrl = cover.dataset.detailUrl;
         if (detailUrl) {
-          if (window.navigateAjax) {
-            window.navigateAjax(detailUrl);
+          if (window.openOverlayPage) {
+            window.openOverlayPage(detailUrl);
           } else {
             window.location.href = detailUrl;
           }
@@ -517,8 +517,8 @@ window.initBooksPage = function() {
         if (window.innerWidth <= 700 || grid.classList.contains('view-table')) {
           var detailUrl = cover.dataset.detailUrl;
           if (detailUrl) {
-            if (window.navigateAjax) {
-              window.navigateAjax(detailUrl);
+            if (window.openOverlayPage) {
+              window.openOverlayPage(detailUrl);
             } else {
               window.location.href = detailUrl;
             }

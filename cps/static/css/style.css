@@ -120,6 +120,27 @@ body {
     border-color:transparent;
 }
 
+/* Book detail / edit profile / settings render in here — a private
+   .sidebar + .main-content-area sitting on top of whatever's actually
+   underneath (Books/Discover), which stays fully alive and untouched.
+   Positioned/sized to exactly cover .app-wrapper's own content area, and
+   z-indexed below #navbar/.page-close-btn (both z-index 45, position:fixed)
+   so the close button always stays reachable. */
+.page-overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 20;
+    display: flex;
+    flex-direction: row;
+    gap: 12px;
+    opacity: 0;
+    animation: page-overlay-in 0.18s ease forwards;
+}
+
+@keyframes page-overlay-in {
+    to { opacity: 1; }
+}
+
 /* #navbar and .page-close-btn (its contents) are both position:fixed, so
    neither would normally count as a flex item of .app-wrapper's row layout
    at all — but the wrapper div around them is a plain in-flow block, which
