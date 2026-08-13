@@ -631,6 +631,54 @@ details[open] .filter-options-popover {
     border-bottom: 8px solid rgba(255, 255, 255, 0.7);
 }
 
+.filter-pin-btn {
+    position: absolute;
+    top: 10px;
+    right: 24px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    border: none;
+    background: none;
+    border-radius: 50%;
+    color: rgba(88, 28, 28, 0.55);
+    cursor: pointer;
+    transition: background-color 0.15s, color 0.15s;
+}
+
+.filter-pin-btn:hover {
+    background: rgba(88, 28, 28, 0.08);
+    color: #581C1C;
+}
+
+.mobile-filters-close {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    margin-left: auto;
+    border: none;
+    background: none;
+    border-radius: 50%;
+    cursor: pointer;
+    flex-shrink: 0;
+}
+
+.mobile-filters-close:hover {
+    background: rgba(88, 28, 28, 0.08);
+}
+
+.sidebar-books {
+    display: none;
+}
+
+.sidebar-books.sidebar-open {
+    display: flex;
+}
+
 .sidebar-header {
     color: #581C1C;
     font-weight: 600;
@@ -4338,6 +4386,18 @@ select.setting-input {
 
     .sidebar-admin {
         display: none;
+    }
+
+    /* Pinned filters: full-screen overlay on mobile instead of a docked column. */
+    .sidebar-books.sidebar-open {
+        position: fixed;
+        inset: 0;
+        width: auto;
+        height: auto;
+        max-height: none;
+        border-radius: 0;
+        padding: 20px;
+        z-index: 48;
     }
 
     /* Cover size slider: fixed 2-column grid instead of a user-adjustable size */

@@ -628,6 +628,39 @@ window.initBooksPage = function() {
   })();
 
 
+  // --- Pin Filters to Sidebar ---
+  (function() {
+    var pinBtn = document.getElementById('filter-pin-btn');
+    var closeBtn = document.getElementById('mobile-filters-close');
+    var filterDetails = document.querySelector('.filter-options-dropdown');
+    var popover = filterDetails ? filterDetails.querySelector('.filter-options-popover') : null;
+    var sidebar = document.getElementById('page-sidebar');
+    var sidebarMount = document.getElementById('sidebar-filters-mount');
+    var content = document.getElementById('filter-content-mount');
+    if (!pinBtn || !closeBtn || !filterDetails || !popover || !sidebar || !sidebarMount || !content) return;
+
+    function pin() {
+      filterDetails.removeAttribute('open');
+      filterDetails.style.display = 'none';
+      sidebarMount.appendChild(content);
+      sidebar.classList.add('sidebar-open');
+    }
+
+    function unpin() {
+      sidebar.classList.remove('sidebar-open');
+      popover.appendChild(content);
+      filterDetails.style.display = '';
+    }
+
+    pinBtn.addEventListener('click', function(e) {
+      e.preventDefault();
+      pin();
+    });
+
+    closeBtn.addEventListener('click', unpin);
+  })();
+
+
   // Keyboard shortcuts
   addDocListener('keydown', function(e) {
     if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey) {

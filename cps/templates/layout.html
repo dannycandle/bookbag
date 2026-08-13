@@ -135,7 +135,7 @@
 
 {% endif %}
 
-{# Book filters now render inline in the action bar as a popover — see filter_control block below. #}
+{# Book filters render inline in the action bar as a popover — see the filter-options-dropdown below. This sidebar is the pinned/docked presentation of that same content, swapped in via JS. #}
 
 </aside>
 
@@ -160,6 +160,19 @@
 {% endif %}
 {% endif %}
 
+{% if request.endpoint in ('web.index', 'web.books', 'web.books_list') %}
+<aside class="sidebar sidebar-books" id="page-sidebar">
+  <div class="side-head">
+    <div><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="#000000" viewBox="0 0 256 256"><path d="M200,136a8,8,0,0,1-8,8H64a8,8,0,0,1,0-16H192A8,8,0,0,1,200,136Zm32-56H24a8,8,0,0,0,0,16H232a8,8,0,0,0,0-16Zm-80,96H104a8,8,0,0,0,0,16h48a8,8,0,0,0,0-16Z"></path></svg></div>
+    <div class="side-head-text"><h3 class="sidebar-header">{{ _('Filters') }}</h3></div>
+    <button type="button" id="mobile-filters-close" class="mobile-filters-close" aria-label="{{ _('Close filters') }}">
+      <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="#581C1C" viewBox="0 0 256 256"><path d="M205.66,194.34a8,8,0,0,1-11.32,11.32L128,139.31,61.66,205.66a8,8,0,0,1-11.32-11.32L116.69,128,50.34,61.66A8,8,0,0,1,61.66,50.34L128,116.69l66.34-66.35a8,8,0,0,1,11.32,11.32L139.31,128Z"></path></svg>
+    </button>
+  </div>
+  <div id="sidebar-filters-mount"></div>
+</aside>
+{% endif %}
+
 <div id="popover-overlay"></div>
 <div class="main-content-area">
     <div class="action-bar">{% if request.endpoint in ('web.index', 'web.books', 'web.books_list') %}<div class="action-bar-group"><details class="filter-options-dropdown">
@@ -169,6 +182,10 @@
     </summary>
     <div class="filter-options-popover">
       <div class="filter-options-popover-arrow"></div>
+      <button type="button" id="filter-pin-btn" class="filter-pin-btn" aria-label="{{ _('Pin filters to sidebar') }}" title="{{ _('Pin filters to sidebar') }}">
+        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 256 256"><path d="M235.32,81.37,174.63,20.69a16,16,0,0,0-22.63,0L98.37,74.49c-10.66-3.34-35-7.37-60.4,13.14a16,16,0,0,0-1.29,23.78L85,159.71,42.34,202.34a8,8,0,0,0,11.32,11.32L96.29,171l48.29,48.29A16,16,0,0,0,155.9,224c.38,0,.75,0,1.13,0a15.93,15.93,0,0,0,11.64-6.33c19.64-26.1,17.75-47.32,13.19-60L235.33,104A16,16,0,0,0,235.32,81.37ZM224,92.69h0l-57.27,57.46a8,8,0,0,0-1.49,9.22c9.46,18.93-1.8,38.59-9.34,48.62L48,100.08c12.08-9.74,23.64-12.31,32.48-12.31A40.13,40.13,0,0,1,96.81,91a8,8,0,0,0,9.25-1.51L163.32,32,224,92.68Z"></path></svg>
+      </button>
+      <div id="filter-content-mount">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <button class="clear-filters-btn" id="clear-filters" style="display:none;">Clear Filters</button>
       <div class="side-wrapper" id="sidebar-filters">
@@ -311,6 +328,7 @@
       </details>
       {% endif %}
 
+      </div>
       </div>
     </div>
   </details>{% block sort_control %}{% endblock %}{% block action_bar %}{% endblock %}</div>{% endif %}<div class="action-bar-group">{% block search_control %}{% endblock %}{% if not g.get('setup_mode') and request.endpoint in ('web.index', 'web.books', 'web.books_list') and (current_user.is_authenticated or g.allow_anonymous) %}<details class="user-popover" id="mobile-user-popover">
