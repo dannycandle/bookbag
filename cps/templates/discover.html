@@ -6,7 +6,7 @@
 {% block body %}
 
 <div class="discover-page">
-  <h1 class="discover-page-title">{{ _("Rediscover your library") }}</h1>
+  <h1 class="discover-page-title">{{ _("Explore your library") }}</h1>
   {% set continue_reading_row = rows | selectattr('key', 'equalto', 'continue_reading') | first %}
   {% set hero_entries = continue_reading_row.entries if continue_reading_row else spotlight %}
   {% set hero_title = _("Pick it back up") if continue_reading_row else _("Spotlight") %}

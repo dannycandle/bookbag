@@ -470,12 +470,12 @@ def render_rated_books(page, book_id, order):
         abort(404)
 
 
-@web.route("/discover")
+@web.route("/explore")
 @login_required_if_no_ano
-def discover():
+def explore():
     return render_title_template('discover.html', rows=build_discover_rows(),
                                  spotlight=build_spotlight(),
-                                 title=_("Discover"), page="discover")
+                                 title=_("Explore"), page="discover")
 
 
 def build_spotlight():
@@ -1012,7 +1012,7 @@ def render_archived_books(page, sort_param):
 @web.route("/")
 @login_required_if_no_ano
 def index():
-    return redirect(url_for('web.books'))
+    return redirect(url_for('web.explore'))
 
 
 def _parse_ids(param):

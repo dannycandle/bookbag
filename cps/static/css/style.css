@@ -86,7 +86,7 @@ a {
 
 /* Global Styling */
 
-#navbar, .sidebar, .admin-page-wrapper {
+.sidebar, .admin-page-wrapper {
         box-shadow: inset 3px 4px 4px 0 rgba(0, 0, 0, 0.15);
 }
 
@@ -125,16 +125,51 @@ body {
    underneath (Books/Discover), which stays fully alive and untouched.
    Positioned/sized to exactly cover .app-wrapper's own content area, and
    z-indexed below #navbar/.page-close-btn (both z-index 45, position:fixed)
-   so the close button always stays reachable. */
+   so the close button always stays reachable.
+
+   One solid panel rather than two floating cards with a gap between them
+   (the normal .sidebar + .main-content-area look elsewhere) — that gap
+   has nothing behind it here except whatever's actually underneath
+   (e.g. the live Books grid), not just a background color like it would
+   on a real standalone page, so it visibly showed through. The panel
+   itself owns the background/shadow now; .sidebar and
+   .main-content-wrapper/.admin-page-wrapper go transparent with their own
+   backgrounds and box-shadows stripped below — `#navbar, .sidebar,
+   .admin-page-wrapper { box-shadow: inset ... }` (this file, ~line 90)
+   is a global "recessed" shadow meant for each floating separately; with
+   two of them now sitting flush against each other it read as a visible
+   seam down the middle. */
 .page-overlay {
     position: absolute;
     inset: 0;
     z-index: 20;
     display: flex;
     flex-direction: row;
-    gap: 12px;
+    background-color: #ffffff;
+    border-radius: 40px;
+    overflow: hidden;
     opacity: 0;
     animation: page-overlay-in 0.18s ease forwards;
+}
+
+.page-overlay .sidebar {
+    border-radius: 0;
+    height: auto;
+    position: static;
+    backdrop-filter: none;
+    background: none;
+    box-shadow: none;
+}
+
+.page-overlay .main-content-area {
+    min-width: 0;
+}
+
+.page-overlay .main-content-wrapper,
+.page-overlay .admin-page-wrapper {
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
 }
 
 @keyframes page-overlay-in {
@@ -184,14 +219,15 @@ body {
     bottom: 16px;
     top: auto;
     transform: translateX(-50%);
-    margin: 0px;
+    margin: 1px;
     border-radius: 40px;
     width: auto;
     display: flex;
     flex-direction: row;
     flex-shrink: 0;
-    background: rgba(255, 255, 255, .99);
-    border-right: none;
+    background: rgba(255, 255, 255, 0.7);
+    backdrop-filter: blur(5px);
+    box-shadow: 0 0 5px -1px rgba(0, 0, 0, 0.15);
     z-index: 45;
     padding: 0px;
 }
@@ -283,7 +319,7 @@ body {
     width: 0;
     height: 0;
     border-radius: 999px;
-    background-color: rgba(243, 72, 72, 0.15);
+    background-color: rgba(240, 70, 70, .9);
     transition: left 0.25s ease, top 0.25s ease, width 0.25s ease, height 0.25s ease, opacity 0.25s ease;
     opacity: 0;
     pointer-events: none;
@@ -293,6 +329,7 @@ body {
     fill: black;
     width: 30px;
     height: 30px;
+    transition: fill 0.25s ease;
 }
 
 .nav-button-text {
@@ -301,6 +338,21 @@ body {
     font-weight: 500;
     color: black;
     margin-top: -2px;
+    transition: color 0.25s ease;
+}
+
+/* The Books icon's <path>s each carry their own inline fill="black" (the
+   Discover icon only sets fill on the outer <svg> and lets its path
+   inherit) — those don't inherit from the parent, so the svg-level
+   override above is invisible on Books specifically unless every
+   descendant is targeted directly. */
+.nav-button.active .nav-button-icon svg,
+.nav-button.active .nav-button-icon svg * {
+    fill: white;
+}
+
+.nav-button.active .nav-button-text {
+    color: white;
 }
 
 .navigation-items {
@@ -799,7 +851,7 @@ body:has(.sidebar-books.sidebar-open) .mobile-filters-btn {
 
 .sort-button {
     font: inherit;
-    background-color: rgba(255, 255, 255, 0.5);
+    background-color: rgba(255, 255, 255, 0.7);
     border: 1px solid rgba(255,255,255 0.9);
     border-radius: 9999px;
     padding: 6px 14px;
@@ -837,7 +889,7 @@ summary {
     display: flex;
     align-items: center;
     gap: 6px;
-    background-color: rgba(255, 255, 255, 0.5);
+    background-color: rgba(255, 255, 255, 0.7);
     border: 1px solid rgba(255,255,255 0.9);
     border-radius: 9999px;
     padding: 4px 10px;
@@ -920,7 +972,7 @@ details[open] .sort-popover {
 .slider-container {
     display: flex;
     align-items: center;
-    background-color: rgba(255, 255, 255, 0.5);
+    background-color: rgba(255, 255, 255, 0.7);
     backdrop-filter: blur(5px);
     border-radius: 9999px;
     padding: 8px 14px;
@@ -1045,7 +1097,7 @@ details[open] .sort-popover {
     display: flex;
     align-items: center;
     gap: 2px;
-    background-color: rgba(255, 255, 255, 0.5);
+    background-color: rgba(255, 255, 255, 0.7);
     backdrop-filter: blur(5px);
     border-radius: 9999px;
     padding: 3px;
@@ -1989,7 +2041,7 @@ body:has(.empty-state) .action-bar {
     height: 48px;
     padding: 0 20px;
     border-radius: 100px;
-    background-color: rgba(255, 255, 255, 0.5);
+    background-color: rgba(255, 255, 255, 0.7);
     backdrop-filter: blur(5px);
     border: none;
     cursor: pointer;
@@ -4329,7 +4381,7 @@ select.setting-input {
         margin-left: 0;
     }
     .search-form.search-expanded:focus-within {
-        background-color: rgba(255, 255, 255, 0.5);
+        background-color: rgba(255, 255, 255, 0.7);
     }
     .search-form.search-expanded .search-close-btn {
         display: flex;
