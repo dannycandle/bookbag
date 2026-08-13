@@ -969,15 +969,59 @@ details[open] .sort-popover {
     border-bottom: 8px solid rgba(255, 255, 255, 0.7);
 }
 
-.slider-container {
+.view-options-dropdown {
+    position: relative;
+}
+
+.view-options-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.view-options-popover {
+    position: absolute;
+    top: calc(100% + 8px);
+    right: 0;
+    min-width: 200px;
+    background-color: rgba(255, 255, 255, 0.7);
+    backdrop-filter: blur(20px);
+    border-radius: 10px;
+    padding: 12px;
+    box-shadow: -1px 2px 10px #00000033;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    z-index: 20;
+}
+
+details[open] .view-options-popover {
+    animation: pop-in 0.05s cubic-bezier(0.04, 0, 0.2, 1.25) forwards;
+}
+
+.view-options-popover-arrow {
+    position: absolute;
+    top: -8px;
+    right: 16px;
+    width: 0;
+    height: 0;
+    border-left: 8px solid transparent;
+    border-right: 8px solid transparent;
+    border-bottom: 8px solid rgba(255, 255, 255, 0.7);
+}
+
+.view-options-section {
     display: flex;
     align-items: center;
-    background-color: rgba(255, 255, 255, 0.7);
-    backdrop-filter: blur(5px);
-    border-radius: 9999px;
-    padding: 8px 14px;
-    border: 1px solid rgba(255,255,255 0.9);
-    box-shadow: 0 0 5px -1px rgba(0, 0, 0, 0.15);
+    justify-content: space-between;
+    gap: 16px;
+}
+
+.view-options-section-label {
+    font-size: 0.85rem;
+    font-weight: 500;
+    color: #581C1C;
+    white-space: nowrap;
 }
 
 .cover-size-slider {
@@ -1129,7 +1173,7 @@ details[open] .sort-popover {
 }
 
 /* Cover size only applies to grid cards, not table rows */
-body:has(.books-grid.view-list) .slider-container {
+body:has(.books-grid.view-list) #cover-size-option {
     display: none;
 }
 
@@ -4300,7 +4344,7 @@ select.setting-input {
     }
 
     /* Cover size slider: fixed 2-column grid instead of a user-adjustable size */
-    .slider-container {
+    #cover-size-option {
         display: none;
     }
     .books-grid {
