@@ -1129,7 +1129,7 @@ details[open] .sort-popover {
 }
 
 /* Cover size only applies to grid cards, not table rows */
-body:has(.books-grid.view-table) .slider-container {
+body:has(.books-grid.view-list) .slider-container {
     display: none;
 }
 
@@ -1146,7 +1146,7 @@ body:has(.books-grid.view-table) .slider-container {
 /* Full-width Excel-style table on desktop. Title/Author absorb the
    leftover width (minmax + fr), everything else stays fixed so the
    table doesn't end up narrow/centered like the admin book table. */
-.books-grid.view-table {
+.books-grid.view-list {
     display: flex;
     flex-direction: column;
     gap: 0;
@@ -1157,11 +1157,11 @@ body:has(.books-grid.view-table) .slider-container {
     padding: 4px 0;
 }
 
-.books-grid.view-table .book-cover:last-of-type {
+.books-grid.view-list .book-cover:last-of-type {
     border-bottom: none;
 }
 
-.books-grid.view-table .books-grid-header {
+.books-grid.view-list .books-grid-header {
     display: grid;
     grid-template-columns: var(--table-columns);
     align-items: center;
@@ -1208,7 +1208,7 @@ body:has(.books-grid.view-table) .slider-container {
     font-size: 0.7rem;
 }
 
-.books-grid.view-table .book-cover {
+.books-grid.view-list .book-cover {
     display: grid;
     grid-template-columns: var(--table-columns);
     align-items: center;
@@ -1219,33 +1219,33 @@ body:has(.books-grid.view-table) .slider-container {
     border-bottom: 1px solid rgba(88, 28, 28, 0.08);
 }
 
-.books-grid.view-table .book-cover img,
-.books-grid.view-table .book-cover-fallback {
+.books-grid.view-list .book-cover img,
+.books-grid.view-list .book-cover-fallback {
     width: 32px;
     aspect-ratio: 2 / 3;
     border-radius: 4px;
 }
 
-.books-grid.view-table .book-cover-fallback {
+.books-grid.view-list .book-cover-fallback {
     padding: 2px;
     gap: 0;
 }
 
-.books-grid.view-table .book-cover-fallback-title,
-.books-grid.view-table .book-cover-fallback-author {
+.books-grid.view-list .book-cover-fallback-title,
+.books-grid.view-list .book-cover-fallback-author {
     display: none;
 }
 
-.books-grid.view-table .book-progress-track {
+.books-grid.view-list .book-progress-track {
     display: none;
 }
 
-.books-grid.view-table .book-row-title,
-.books-grid.view-table .book-row-author,
-.books-grid.view-table .book-row-series,
-.books-grid.view-table .book-row-rating,
-.books-grid.view-table .book-row-format,
-.books-grid.view-table .book-row-date {
+.books-grid.view-list .book-row-title,
+.books-grid.view-list .book-row-author,
+.books-grid.view-list .book-row-series,
+.books-grid.view-list .book-row-rating,
+.books-grid.view-list .book-row-format,
+.books-grid.view-list .book-row-date {
     display: block;
     font-size: 0.85rem;
     color: #581C1C;
@@ -1254,15 +1254,15 @@ body:has(.books-grid.view-table) .slider-container {
     text-overflow: ellipsis;
 }
 
-.books-grid.view-table .book-row-title {
+.books-grid.view-list .book-row-title {
     font-weight: 600;
 }
 
-.books-grid.view-table .book-row-author,
-.books-grid.view-table .book-row-series,
-.books-grid.view-table .book-row-rating,
-.books-grid.view-table .book-row-format,
-.books-grid.view-table .book-row-date {
+.books-grid.view-list .book-row-author,
+.books-grid.view-list .book-row-series,
+.books-grid.view-list .book-row-rating,
+.books-grid.view-list .book-row-format,
+.books-grid.view-list .book-row-date {
     color: rgba(88, 28, 28, 0.75);
 }
 
@@ -4312,12 +4312,12 @@ select.setting-input {
        the same single preference just renders differently by viewport.
        No panel background here (unlike the desktop table's white card) —
        list rows sit directly on the page background. */
-    .books-grid.view-table {
+    .books-grid.view-list {
         background-color: transparent;
         backdrop-filter: none;
         border-radius: 0;
     }
-    .books-grid.view-table .books-grid-header {
+    .books-grid.view-list .books-grid-header {
         display: none;
     }
     /* grid-template-rows is auto auto 1fr rather than just "auto auto" —
@@ -4327,7 +4327,7 @@ select.setting-input {
        neither has much content. The trailing 1fr row absorbs that extra
        height as invisible leftover space instead, so the two text rows
        stay packed to their own content size. */
-    .books-grid.view-table .book-cover {
+    .books-grid.view-list .book-cover {
         display: grid;
         grid-template-columns: 76px 1fr;
         grid-template-rows: auto auto 1fr;
@@ -4335,25 +4335,25 @@ select.setting-input {
         row-gap: 2px;
         padding: 10px 4px;
     }
-    .books-grid.view-table .book-cover img,
-    .books-grid.view-table .book-cover-fallback {
+    .books-grid.view-list .book-cover img,
+    .books-grid.view-list .book-cover-fallback {
         grid-column: 1;
         grid-row: 1 / span 3;
         width: 76px;
     }
-    .books-grid.view-table .book-row-title {
+    .books-grid.view-list .book-row-title {
         grid-column: 2;
         grid-row: 1;
         font-size: 1rem;
     }
-    .books-grid.view-table .book-row-author {
+    .books-grid.view-list .book-row-author {
         grid-column: 2;
         grid-row: 2;
     }
-    .books-grid.view-table .book-row-series,
-    .books-grid.view-table .book-row-rating,
-    .books-grid.view-table .book-row-format,
-    .books-grid.view-table .book-row-date {
+    .books-grid.view-list .book-row-series,
+    .books-grid.view-list .book-row-rating,
+    .books-grid.view-list .book-row-format,
+    .books-grid.view-list .book-row-date {
         display: none;
     }
 

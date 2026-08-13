@@ -33,21 +33,41 @@ window.initBooksPage = function() {
 
     // --- Grid/Table view toggle ---
     var VIEW_KEY = 'booksView';
+
+    // An explicit ?view= in the URL always wins over localStorage — that's
+    // what makes a bookmarked/shared link reproduce the exact view it was
+    // saved with, rather than whatever view the visiting browser last used.
+    function viewFromUrl() {
+      var v = new URLSearchParams(window.location.search).get('view');
+      return (v === 'list' || v === 'grid') ? v : null;
+    }
+
     function applyView(view) {
-      grid.classList.toggle('view-table', view === 'table');
+      grid.classList.toggle('view-list', view === 'list');
       if (viewToggle) {
         viewToggle.querySelectorAll('.view-toggle-btn').forEach(function(btn) {
           btn.setAttribute('aria-pressed', btn.dataset.view === view ? 'true' : 'false');
         });
       }
+      localStorage.setItem(VIEW_KEY, view);
+
+      // Keep the URL's own ?view= in sync (preserving any existing sort/
+      // filter/search params) so the address bar always reflects exactly
+      // what's on screen, ready to bookmark at any point — not just right
+      // after clicking the toggle.
+      var params = new URLSearchParams(window.location.search);
+      params.set('view', view);
+      var newUrl = window.location.pathname + '?' + params.toString();
+      if (newUrl !== window.location.pathname + window.location.search) {
+        history.replaceState(null, '', newUrl);
+      }
     }
-    applyView(localStorage.getItem(VIEW_KEY) || 'grid');
+    applyView(viewFromUrl() || localStorage.getItem(VIEW_KEY) || 'grid');
 
     if (viewToggle) {
       viewToggle.addEventListener('click', function(e) {
         var btn = e.target.closest('.view-toggle-btn');
         if (!btn) return;
-        localStorage.setItem(VIEW_KEY, btn.dataset.view);
         applyView(btn.dataset.view);
       });
     }
@@ -150,6 +170,10 @@ window.initBooksPage = function() {
       }
       var term = searchInput ? searchInput.value.trim() : '';
       if (term) params.push('query=' + encodeURIComponent(term));
+      // Always explicit (not just when 'list') so a bookmarked grid-view
+      // link can't get reinterpreted as list view by some other device's
+      // localStorage — see viewFromUrl()/applyView() above.
+      params.push('view=' + (grid.classList.contains('view-list') ? 'list' : 'grid'));
       return '/books?' + params.join('&');
     }
 
@@ -511,10 +535,10 @@ window.initBooksPage = function() {
     grid.addEventListener('click', function(e) {
       var cover = e.target.closest('.book-cover');
       if (cover) {
-        // On mobile, or in table/list view, skip the popover (whose
-        // positioning math is built around a card grid, not table rows)
-        // and go straight to the detail page.
-        if (window.innerWidth <= 700 || grid.classList.contains('view-table')) {
+        // On mobile, or in list view, skip the popover (whose positioning
+        // math is built around a card grid, not table rows) and go
+        // straight to the detail page.
+        if (window.innerWidth <= 700 || grid.classList.contains('view-list')) {
           var detailUrl = cover.dataset.detailUrl;
           if (detailUrl) {
             if (window.openOverlayPage) {
