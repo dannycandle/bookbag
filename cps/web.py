@@ -1012,7 +1012,7 @@ def render_archived_books(page, sort_param):
 @web.route("/")
 @login_required_if_no_ano
 def index():
-    return redirect(url_for('web.explore'))
+    return redirect(url_for('web.books'))
 
 
 def _parse_ids(param):

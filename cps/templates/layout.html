@@ -11,6 +11,18 @@
     <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
     <link rel="icon" type="image/x-icon" href="{{ url_for('static', filename='favicon.ico') }}">
     <link href="{{ url_for('static', filename='css/style.css') }}" rel="stylesheet" media="screen">
+    <script>
+      (function() {
+        try {
+          var isDark = localStorage.getItem('bookbag.theme.mode') === 'dark';
+          var light = localStorage.getItem('bookbag.theme.primaryColorLight');
+          var dark = localStorage.getItem('bookbag.theme.primaryColorDark');
+          var c = isDark ? (dark || light) : light;
+          if (c) document.documentElement.style.setProperty('--primary', c);
+          if (isDark) document.documentElement.setAttribute('data-theme', 'dark');
+        } catch (e) {}
+      })();
+    </script>
   </head>
 
 
@@ -338,6 +350,26 @@
       <div class="user-popover-menu">
         <div class="user-popover-arrow"></div>
         <h3>{{ current_user.name }}</h3>
+        <div class="form-group themes" id="primary-theme-picker">
+          <div class="theme-swatches">
+            <div class="view-toggle dark-mode-toggle-row" id="dark-mode-toggle-row" role="group" aria-label="{{ _('Theme') }}">
+              <div class="dark-mode-toggle-thumb"></div>
+              <button type="button" class="view-toggle-btn" id="light-mode-btn" aria-label="{{ _('Light mode') }}" aria-pressed="true" onclick="setDarkMode(false)">
+                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="currentColor" viewBox="0 0 256 256"><path d="M120,40V32a8,8,0,0,1,16,0v8a8,8,0,0,1-16,0Zm72,88a64,64,0,1,1-64-64A64.07,64.07,0,0,1,192,128Zm-16,0a48,48,0,1,0-48,48A48.05,48.05,0,0,0,176,128ZM58.34,69.66A8,8,0,0,0,69.66,58.34l-8-8A8,8,0,0,0,50.34,61.66Zm0,116.68-8,8a8,8,0,0,0,11.32,11.32l8-8a8,8,0,0,0-11.32-11.32ZM192,72a8,8,0,0,0,5.66-2.34l8-8a8,8,0,0,0-11.32-11.32l-8,8A8,8,0,0,0,192,72Zm5.66,114.34a8,8,0,0,0-11.32,11.32l8,8a8,8,0,0,0,11.32-11.32ZM40,120H32a8,8,0,0,0,0,16h8a8,8,0,0,0,0-16Zm88,88a8,8,0,0,0-8,8v8a8,8,0,0,0,16,0v-8A8,8,0,0,0,128,208Zm96-88h-8a8,8,0,0,0,0,16h8a8,8,0,0,0,0-16Z"></path></svg>
+              </button>
+              <button type="button" class="view-toggle-btn" id="dark-mode-btn" aria-label="{{ _('Dark mode') }}" aria-pressed="false" onclick="setDarkMode(true)">
+                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="currentColor" viewBox="0 0 256 256"><path d="M233.54,142.23a8,8,0,0,0-8-2,88.08,88.08,0,0,1-109.8-109.8,8,8,0,0,0-10-10,104.84,104.84,0,0,0-52.91,37A104,104,0,0,0,136,224a103.09,103.09,0,0,0,62.52-20.88,104.84,104.84,0,0,0,37-52.91A8,8,0,0,0,233.54,142.23ZM188.9,190.34A88,88,0,0,1,65.66,67.11a89,89,0,0,1,31.4-26A106,106,0,0,0,96,56,104.11,104.11,0,0,0,200,160a106,106,0,0,0,14.92-1.06A89,89,0,0,1,188.9,190.34Z"></path></svg>
+              </button>
+            </div>
+            <button type="button" class="theme-swatch primary-swatch active" data-color-light="#F94C4C" data-color-dark="#290808" style="--swatch-light:#F94C4C; --swatch-dark:#290808;" onclick="selectPrimaryColor(this)" title="Red"></button>
+            <button type="button" class="theme-swatch primary-swatch" data-color-light="#fad5ad" data-color-dark="#2c1a08" style="--swatch-light:#fad5ad; --swatch-dark:#2c1a08;" onclick="selectPrimaryColor(this)" title="Orange"></button>
+            <button type="button" class="theme-swatch primary-swatch" data-color-light="#346447" data-color-dark="#091c12" style="--swatch-light:#346447; --swatch-dark:#091c12;" onclick="selectPrimaryColor(this)" title="Green"></button>
+            <button type="button" class="theme-swatch primary-swatch" data-color-light="#6e9eeb" data-color-dark="#00102c" style="--swatch-light:#6e9eeb; --swatch-dark:#00102c;" onclick="selectPrimaryColor(this)" title="Blue"></button>
+            <button type="button" class="theme-swatch primary-swatch" data-color-light="#9B6BB5" data-color-dark="#1f0f2d" style="--swatch-light:#9B6BB5; --swatch-dark:#1f0f2d;" onclick="selectPrimaryColor(this)" title="Purple"></button>
+            <button type="button" class="theme-swatch primary-swatch" data-color-light="#ffbbdd" data-color-dark="#2a0417" style="--swatch-light:#ffbbdd; --swatch-dark:#2a0417;" onclick="selectPrimaryColor(this)" title="Pink"></button>
+          </div>
+        </div>
+        <div class="user-popover-divider"></div>
         {% if current_user.is_anonymous %}
         <button class="user-popup-button" onclick="window.location.href='{{url_for('web.login')}}'">
           <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="#000000" viewBox="0 0 256 256"><path d="M141.66,133.66l-40,40a8,8,0,0,1-11.32-11.32L116.69,136H24a8,8,0,0,1,0-16h92.69L90.34,93.66a8,8,0,0,1,11.32-11.32l40,40A8,8,0,0,1,141.66,133.66ZM192,32H136a8,8,0,0,0,0,16h56V208H136a8,8,0,0,0,0,16h56a16,16,0,0,0,16-16V48A16,16,0,0,0,192,32Z"></path></svg>
@@ -449,6 +481,81 @@
         }
       };
       window.updateNavActiveState();
+    </script>
+
+    <script>
+      // Primary color picker + dark mode toggle in the profile popover. Both
+      // persist to localStorage and are applied on next page load by the
+      // inline script in <head> (before paint, to avoid a flash of the
+      // wrong theme). Each swatch has separate light/dark hex values (some
+      // colors, e.g. very dark greens/purples, need a lighter variant to
+      // stay visible against a black dark-mode background) — the swatch
+      // identity persisted to localStorage is always the light value, and
+      // the dark value is looked up alongside it.
+      var PRIMARY_LIGHT_KEY = 'bookbag.theme.primaryColorLight';
+      var PRIMARY_DARK_KEY = 'bookbag.theme.primaryColorDark';
+      var DARK_MODE_KEY = 'bookbag.theme.mode';
+
+      function isDarkMode() {
+        return document.documentElement.getAttribute('data-theme') === 'dark';
+      }
+
+      window.selectPrimaryColor = function(btn) {
+        var light = btn.dataset.colorLight;
+        var dark = btn.dataset.colorDark;
+        document.documentElement.style.setProperty('--primary', isDarkMode() ? dark : light);
+        try {
+          localStorage.setItem(PRIMARY_LIGHT_KEY, light);
+          localStorage.setItem(PRIMARY_DARK_KEY, dark);
+        } catch (e) {}
+        document.querySelectorAll('.primary-swatch').forEach(function(swatch) {
+          swatch.classList.toggle('active', swatch === btn);
+        });
+      };
+
+      window.setDarkMode = function(isDark) {
+        if (isDark) {
+          document.documentElement.setAttribute('data-theme', 'dark');
+        } else {
+          document.documentElement.removeAttribute('data-theme');
+        }
+        try {
+          localStorage.setItem(DARK_MODE_KEY, isDark ? 'dark' : 'light');
+          // Re-apply the currently selected accent color's variant for the
+          // theme just switched to, so it doesn't stay stuck on the old one.
+          var light = localStorage.getItem(PRIMARY_LIGHT_KEY);
+          var dark = localStorage.getItem(PRIMARY_DARK_KEY);
+          var c = isDark ? (dark || light) : light;
+          if (c) document.documentElement.style.setProperty('--primary', c);
+        } catch (e) {}
+        var lightBtn = document.getElementById('light-mode-btn');
+        var darkBtn = document.getElementById('dark-mode-btn');
+        if (lightBtn) lightBtn.setAttribute('aria-pressed', isDark ? 'false' : 'true');
+        if (darkBtn) darkBtn.setAttribute('aria-pressed', isDark ? 'true' : 'false');
+      };
+
+      // Re-syncs the popover's visual controls (active swatch, light/dark
+      // button pressed state) to match applied localStorage state. Needed
+      // both on initial load AND after applyPageChrome() replaces
+      // .action-bar's innerHTML on in-app navigation, which resets the
+      // popover to its server-rendered default state even though the theme
+      // itself (applied to <html>, never touched by that swap) is unaffected.
+      window.syncThemeControls = function() {
+        try {
+          var savedLight = localStorage.getItem(PRIMARY_LIGHT_KEY);
+          if (savedLight) {
+            document.querySelectorAll('.primary-swatch').forEach(function(swatch) {
+              swatch.classList.toggle('active', swatch.dataset.colorLight.toLowerCase() === savedLight.toLowerCase());
+            });
+          }
+          var isDark = localStorage.getItem(DARK_MODE_KEY) === 'dark';
+          var lightBtn = document.getElementById('light-mode-btn');
+          var darkBtn = document.getElementById('dark-mode-btn');
+          if (lightBtn) lightBtn.setAttribute('aria-pressed', isDark ? 'false' : 'true');
+          if (darkBtn) darkBtn.setAttribute('aria-pressed', isDark ? 'true' : 'false');
+        } catch (e) {}
+      };
+      window.syncThemeControls();
     </script>
 
     <script>
@@ -671,6 +778,11 @@
       var currentActionBar = document.querySelector('.action-bar');
       if (newActionBar && currentActionBar) {
         currentActionBar.innerHTML = newActionBar.innerHTML;
+        // The profile popover (with its theme swatches / dark-mode toggle)
+        // lives inside .action-bar, so this swap resets it to server-
+        // rendered defaults — re-sync the visual controls to match the
+        // still-applied localStorage theme state.
+        if (window.syncThemeControls) window.syncThemeControls();
       }
 
       // 3b. Replace nav slot (bottom navbar, or the close button it's

@@ -302,7 +302,7 @@
 <!-- Delete confirmation overlay -->
 {% if current_user.role_delete_books() %}
 <div id="deleteOverlay" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.7); backdrop-filter:blur(2px); z-index:50;">
-  <div style="position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); width:420px; background:rgba(255,255,255,0.95); backdrop-filter:blur(10px); border-radius:10px; padding:28px; box-shadow:-1px 2px 10px #00000033; z-index:100; color:#581C1C;">
+  <div class="frosted-overlay">
     <p style="margin:0 0 14px 0; font-size:0.9rem;"><strong>{{_('Are you really sure?')}}</strong></p>
     <p id="delete_message" style="font-size:0.85rem; margin:0 0 18px 0; line-height:1.6;"></p>
     {% if config.config_kobo_sync %}
@@ -321,7 +321,7 @@
 
 <!-- Metadata search overlay -->
 <div id="metaOverlay" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.7); backdrop-filter:blur(2px); z-index:50;">
-  <div style="position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); width:600px; max-height:80vh; background:rgba(255,255,255,0.95); backdrop-filter:blur(10px); border-radius:10px; padding:28px; box-shadow:-1px 2px 10px #00000033; z-index:100; color:#581C1C; overflow-y:auto;">
+  <div class="frosted-overlay frosted-overlay-wide">
     <button id="metaOverlay-close" style="position:absolute; top:10px; right:10px; background:none; border:none; font-size:20px; color:rgba(88,28,28,0.4); cursor:pointer; padding:2px 6px; border-radius:4px;">X</button>
     <p style="margin:0 0 14px 0; font-size:0.9rem;"><strong>{{_('Fetch Metadata')}}</strong></p>
     <form id="meta-search" style="margin-bottom:12px;">

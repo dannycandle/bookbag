@@ -14,9 +14,27 @@ window.initDetailsPage = function() {
   var desc = document.getElementById('book-description');
   var toggleBtn = document.getElementById('description-toggle');
   if (desc && toggleBtn) {
-    if (desc.scrollHeight > desc.clientHeight) {
-      toggleBtn.style.display = '';
-      desc.classList.add('truncated');
+    var checkTruncation = function() {
+      // Small tolerance against sub-pixel rounding — without it,
+      // scrollHeight can read 1-2px taller than clientHeight even when
+      // every line fits, showing "Read more" on text that isn't actually
+      // clipped.
+      if (desc.scrollHeight > desc.clientHeight + 2) {
+        toggleBtn.style.display = '';
+        desc.classList.add('truncated');
+      } else {
+        toggleBtn.style.display = 'none';
+        desc.classList.remove('truncated');
+      }
+    };
+    // Measuring before the custom webfont finishes loading can lay the
+    // text out with the fallback font's metrics, which wraps differently
+    // and throws off the scrollHeight/clientHeight comparison. Re-check
+    // once fonts are actually ready (falls back to the immediate check on
+    // browsers without the Font Loading API).
+    checkTruncation();
+    if (document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(checkTruncation);
     }
     toggleBtn.addEventListener('click', function() {
       var expanded = desc.classList.toggle('expanded');
