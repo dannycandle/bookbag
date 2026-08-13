@@ -1078,7 +1078,7 @@ body:has(.books-grid.view-table) .slider-container {
     flex-direction: column;
     gap: 0;
     --table-columns: 44px minmax(160px, 2.2fr) minmax(120px, 1.4fr) minmax(90px, 1fr) 90px 80px 120px;
-    background-color: rgba(255, 255, 255, 0.7);
+    background-color: rgba(255, 255, 255, 0.9);
     backdrop-filter: blur(10px);
     border-radius: 20px;
     padding: 4px 0;
