@@ -4309,14 +4309,28 @@ select.setting-input {
 
     /* Table view collapses to a simple list: no room for a full column
        set, so it's just a thumbnail with title/author stacked beside it —
-       the same single preference just renders differently by viewport. */
+       the same single preference just renders differently by viewport.
+       No panel background here (unlike the desktop table's white card) —
+       list rows sit directly on the page background. */
+    .books-grid.view-table {
+        background-color: transparent;
+        backdrop-filter: none;
+        border-radius: 0;
+    }
     .books-grid.view-table .books-grid-header {
         display: none;
     }
+    /* grid-template-rows is auto auto 1fr rather than just "auto auto" —
+       with only two rows, a spanning item (the cover, much taller than
+       the text) forces the browser to split its height requirement
+       across both text rows, pushing title and author apart even though
+       neither has much content. The trailing 1fr row absorbs that extra
+       height as invisible leftover space instead, so the two text rows
+       stay packed to their own content size. */
     .books-grid.view-table .book-cover {
         display: grid;
-        grid-template-columns: 40px 1fr;
-        grid-template-rows: auto auto;
+        grid-template-columns: 76px 1fr;
+        grid-template-rows: auto auto 1fr;
         column-gap: 10px;
         row-gap: 2px;
         padding: 10px 4px;
@@ -4324,12 +4338,13 @@ select.setting-input {
     .books-grid.view-table .book-cover img,
     .books-grid.view-table .book-cover-fallback {
         grid-column: 1;
-        grid-row: 1 / span 2;
-        width: 40px;
+        grid-row: 1 / span 3;
+        width: 76px;
     }
     .books-grid.view-table .book-row-title {
         grid-column: 2;
         grid-row: 1;
+        font-size: 1rem;
     }
     .books-grid.view-table .book-row-author {
         grid-column: 2;
