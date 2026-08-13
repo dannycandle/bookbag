@@ -588,38 +588,47 @@ details[open] .user-popover-menu {
     background-color: #03B403;
 }
 
-body:has(.sidebar-books.sidebar-open) .mobile-filters-btn {
-    display: none;
+.filter-options-dropdown {
+    position: relative;
 }
 
-.mobile-filters-close {
-    display: none;
-    align-items: center;
-    justify-content: center;
-    width: 32px;
-    height: 32px;
-    margin-left: auto;
-    border: none;
+.filter-options-popover {
+    position: absolute;
+    top: calc(100% + 8px);
+    left: 0;
+    width: 280px;
+    background-color: rgba(255, 255, 255, 0.7);
+    backdrop-filter: blur(20px);
+    border-radius: 10px;
+    padding: 16px;
+    box-shadow: -1px 2px 10px #00000033;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    z-index: 20;
+}
+
+.filter-options-popover .side-wrapper {
     background: none;
-    border-radius: 50%;
-    cursor: pointer;
-    flex-shrink: 0;
+    padding: 0;
+    border-radius: 0;
+    max-height: calc(100vh - 160px);
+    overflow-y: auto;
 }
 
-.mobile-filters-close:hover {
-    background: rgba(88, 28, 28, 0.08);
+details[open] .filter-options-popover {
+    animation: pop-in 0.05s cubic-bezier(0.04, 0, 0.2, 1.25) forwards;
 }
 
-.sidebar-books {
-    display: none;
-}
-
-.sidebar-books.sidebar-open {
-    display: flex;
-}
-
-.sidebar-books.sidebar-open .mobile-filters-close {
-    display: flex;
+.filter-options-popover-arrow {
+    position: absolute;
+    top: -8px;
+    left: 16px;
+    width: 0;
+    height: 0;
+    border-left: 8px solid transparent;
+    border-right: 8px solid transparent;
+    border-bottom: 8px solid rgba(255, 255, 255, 0.7);
 }
 
 .sidebar-header {
@@ -4327,20 +4336,8 @@ select.setting-input {
         padding: 8px 24px;
     }
 
-    /* Filters: expands to a full-screen menu on mobile (desktop's "open" state
-       is handled generically above — the sidebar just shows inline). */
     .sidebar-admin {
         display: none;
-    }
-    .sidebar-books.sidebar-open {
-        position: fixed;
-        inset: 0;
-        width: auto;
-        height: auto;
-        max-height: none;
-        border-radius: 0;
-        padding: 20px;
-        z-index: 48;
     }
 
     /* Cover size slider: fixed 2-column grid instead of a user-adjustable size */

@@ -628,37 +628,6 @@ window.initBooksPage = function() {
   })();
 
 
-  // --- Mobile Filters Toggle (bottom sheet on small screens) ---
-  var mobileFiltersClose = null;
-  (function() {
-    var toggleBtn = document.getElementById('mobile-filters-toggle');
-    var closeBtn = document.getElementById('mobile-filters-close');
-    var sidebar = document.getElementById('page-sidebar');
-    if (!toggleBtn || !sidebar) return;
-
-    function close() {
-      sidebar.classList.remove('sidebar-open');
-    }
-
-    function open() {
-      window.Popovers.closeAll();
-      sidebar.classList.add('sidebar-open');
-    }
-
-    mobileFiltersClose = window.Popovers.register(close);
-
-    toggleBtn.addEventListener('click', function() {
-      if (sidebar.classList.contains('sidebar-open')) {
-        close();
-      } else {
-        open();
-      }
-    });
-
-    if (closeBtn) closeBtn.addEventListener('click', close);
-  })();
-
-
   // Keyboard shortcuts
   addDocListener('keydown', function(e) {
     if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey) {
@@ -691,11 +660,6 @@ window.initBooksPage = function() {
     // Unregister book popover from Popovers manager
     if (bookPopoverClose && window.Popovers && window.Popovers.unregister) {
       window.Popovers.unregister(bookPopoverClose);
-    }
-
-    // Unregister mobile filters toggle from Popovers manager
-    if (mobileFiltersClose && window.Popovers && window.Popovers.unregister) {
-      window.Popovers.unregister(mobileFiltersClose);
     }
   };
 };

@@ -70,9 +70,9 @@
 </div>
 
 
-{% if request.endpoint == 'web.index' or request.endpoint == 'web.books' or request.endpoint == 'web.books_list' or request.endpoint == 'admin.admin' or request.endpoint == 'search.advanced_search_form' %}
+{% if request.endpoint == 'admin.admin' or request.endpoint == 'search.advanced_search_form' %}
 
-<aside class="sidebar{% if request.endpoint in ('web.index', 'web.books', 'web.books_list') %} sidebar-books{% elif request.endpoint == 'admin.admin' %} sidebar-admin{% endif %}" id="page-sidebar">
+<aside class="sidebar{% if request.endpoint == 'admin.admin' %} sidebar-admin{% endif %}" id="page-sidebar">
 
 
   {% if request.endpoint == 'admin.admin' and current_user.role_admin() %}
@@ -135,160 +135,7 @@
 
 {% endif %}
 
-{% if request.endpoint == 'web.index' or request.endpoint == 'web.books' or request.endpoint == 'web.books_list' %}
-
-
-  <div class="side-head">
-    <div><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="#000000" viewBox="0 0 256 256"><path d="M200,136a8,8,0,0,1-8,8H64a8,8,0,0,1,0-16H192A8,8,0,0,1,200,136Zm32-56H24a8,8,0,0,0,0,16H232a8,8,0,0,0,0-16Zm-80,96H104a8,8,0,0,0,0,16h48a8,8,0,0,0,0-16Z"></path></svg></div>
-    <div class="side-head-text"><h3 class="sidebar-header">Filters</h3></div>
-    <button type="button" id="mobile-filters-close" class="mobile-filters-close" aria-label="Close filters">
-      <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="#581C1C" viewBox="0 0 256 256"><path d="M205.66,194.34a8,8,0,0,1-11.32,11.32L128,139.31,61.66,205.66a8,8,0,0,1-11.32-11.32L116.69,128,50.34,61.66A8,8,0,0,1,61.66,50.34L128,116.69l66.34-66.35a8,8,0,0,1,11.32,11.32L139.31,128Z"></path></svg>
-    </button>
-  </div>
-  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-  <button class="clear-filters-btn" id="clear-filters" style="display:none;">Clear Filters</button>
-  <div class="side-wrapper" id="sidebar-filters">
-
-  <details class="filter-section" open>
-    <summary class="filter-section-title">Shelves <span class="sidebar-create-shelf-btn" id="sidebar-create-shelf-btn">+</span></summary>
-    <div class="sidebar-create-shelf">
-      <div class="create-shelf-popover" id="sidebar-create-shelf-popover" style="display:none;">
-        <div class="create-shelf-form">
-          <span class="create-shelf-header">Create Shelf</span>
-          <input type="text" id="sidebar-new-shelf-name" placeholder="Shelf name" class="create-shelf-input" autocomplete="off">
-          <span class="create-shelf-error" id="sidebar-create-shelf-error"></span>
-          <label class="create-shelf-public"><input type="checkbox" id="sidebar-new-shelf-public"> Visible to all users</label>
-          {% if config.config_kobo_sync %}
-          <label class="create-shelf-public"><input type="checkbox" id="sidebar-new-shelf-kobo"> Sync with Kobo</label>
-          {% endif %}
-          <button type="button" id="sidebar-create-shelf-submit" class="create-shelf-submit">Save</button>
-        </div>
-      </div>
-    </div>
-    <div class="filter-options" data-max-visible="5">
-      {% if g.shelves_access %}
-      {% for shelf in g.shelves_access %}
-      <div class="shelf-filter-item{% if loop.index > 5 %} filter-overflow{% endif %}"{% if loop.index > 5 %} style="display:none"{% endif %}>
-        <label><input type="checkbox" data-filter-type="shelf" data-filter-id="{{ shelf.id }}" data-filter-value="{{ shelf.name }}" data-book-count="{{ shelf.books.count() }}"> {{ shelf.name }}</label>
-        <div class="shelf-menu">
-          <span class="shelf-menu-btn">
-            <svg width="18" height="18" fill="currentColor" viewBox="0 0 256 256"><path d="M144,128a16,16,0,1,1-16-16A16,16,0,0,1,144,128ZM60,112a16,16,0,1,0,16,16A16,16,0,0,0,60,112Zm136,0a16,16,0,1,0,16,16A16,16,0,0,0,196,112Z"></path></svg>
-          </span>
-          <div class="shelf-menu-popover" style="display:none;">
-            <a class="shelf-menu-item shelf-edit-btn" data-shelf-id="{{ shelf.id }}" data-shelf-name="{{ shelf.name }}" data-shelf-public="{{ shelf.is_public }}" data-shelf-kobo="{{ shelf.kobo_sync|int }}">Edit</a>
-            <a class="shelf-menu-item shelf-delete-btn" data-shelf-id="{{ shelf.id }}" data-shelf-name="{{ shelf.name }}" data-href="{{ url_for('shelf.delete_shelf', shelf_id=shelf.id) }}">Delete</a>
-          </div>
-        </div>
-      </div>
-      {% endfor %}
-      {% if g.shelves_access|length > 5 %}
-      <button class="filter-show-more" type="button">Show {{ g.shelves_access|length - 5 }} more</button>
-      {% endif %}
-      {% endif %}
-    </div>
-  </details>
-
-  {% if filter_authors %}
-  <details class="filter-section" open>
-    <summary class="filter-section-title">Authors</summary>
-    <div class="filter-options" data-max-visible="5">
-      {% for author in filter_authors %}
-      <label{% if loop.index > 5 %} class="filter-overflow" style="display:none"{% endif %}><input type="checkbox" data-filter-type="author" data-filter-id="{{ author.id }}" data-filter-value="{{ author.name }}"> {{ author.name }}</label>
-      {% endfor %}
-      {% if filter_authors|length > 5 %}
-      <button class="filter-show-more" type="button">Show {{ filter_authors|length - 5 }} more</button>
-      {% endif %}
-    </div>
-  </details>
-  {% endif %}
-
-  {% if filter_series %}
-  <details class="filter-section" open>
-    <summary class="filter-section-title">Series</summary>
-    <div class="filter-options" data-max-visible="5">
-      {% for s in filter_series %}
-      <label{% if loop.index > 5 %} class="filter-overflow" style="display:none"{% endif %}><input type="checkbox" data-filter-type="series" data-filter-id="{{ s.id }}" data-filter-value="{{ s.name }}"> {{ s.name }}</label>
-      {% endfor %}
-      {% if filter_series|length > 5 %}
-      <button class="filter-show-more" type="button">Show {{ filter_series|length - 5 }} more</button>
-      {% endif %}
-    </div>
-  </details>
-  {% endif %}
-
-  {% if filter_languages %}
-  <details class="filter-section" open>
-    <summary class="filter-section-title">Language</summary>
-    <div class="filter-options" data-max-visible="5">
-      {% for lang in filter_languages %}
-      <label{% if loop.index > 5 %} class="filter-overflow" style="display:none"{% endif %}><input type="checkbox" data-filter-type="languages" data-filter-value="{{ lang.lang_code }}"> {{ lang.display_name }}</label>
-      {% endfor %}
-      {% if filter_languages|length > 5 %}
-      <button class="filter-show-more" type="button">Show {{ filter_languages|length - 5 }} more</button>
-      {% endif %}
-    </div>
-  </details>
-  {% endif %}
-
-  <details class="filter-section" open>
-    <summary class="filter-section-title">Rating</summary>
-    <div class="filter-options">
-      {% for stars in [5, 4, 3, 2, 1] %}
-      <label><input type="checkbox" data-filter-type="rating" data-filter-value="{{ stars }}"> {{ '★' * stars }}{{ '☆' * (5 - stars) }}</label>
-      {% endfor %}
-    </div>
-  </details>
-
-  <details class="filter-section" open>
-    <summary class="filter-section-title">Progress</summary>
-    <div class="filter-options">
-      <label><input type="checkbox" data-filter-type="progress" data-filter-value="unstarted"> Not Started</label>
-      <label><input type="checkbox" data-filter-type="progress" data-filter-value="inprogress"> In Progress</label>
-      <label><input type="checkbox" data-filter-type="progress" data-filter-value="finished"> Finished</label>
-    </div>
-  </details>
-
-  <details class="filter-section" open>
-    <summary class="filter-section-title">Published</summary>
-    <div class="filter-options">
-      <label><input type="checkbox" data-filter-type="pubdate" data-filter-value="2"> Last 2 years</label>
-      <label><input type="checkbox" data-filter-type="pubdate" data-filter-value="5"> 2–5 years ago</label>
-      <label><input type="checkbox" data-filter-type="pubdate" data-filter-value="10"> 5–10 years ago</label>
-      <label><input type="checkbox" data-filter-type="pubdate" data-filter-value="20"> 10–20 years ago</label>
-      <label><input type="checkbox" data-filter-type="pubdate" data-filter-value="999"> 20+ years ago</label>
-    </div>
-  </details>
-
-  {% if filter_publishers %}
-  <details class="filter-section" open>
-    <summary class="filter-section-title">Publishers</summary>
-    <div class="filter-options" data-max-visible="5">
-      {% for pub in filter_publishers %}
-      <label{% if loop.index > 5 %} class="filter-overflow" style="display:none"{% endif %}><input type="checkbox" data-filter-type="publishers" data-filter-id="{{ pub.id }}" data-filter-value="{{ pub.name }}"> {{ pub.name }}</label>
-      {% endfor %}
-      {% if filter_publishers|length > 5 %}
-      <button class="filter-show-more" type="button">Show {{ filter_publishers|length - 5 }} more</button>
-      {% endif %}
-    </div>
-  </details>
-  {% endif %}
-
-  {% if filter_tags %}
-  <details class="filter-section" open>
-    <summary class="filter-section-title">Tags</summary>
-    <div class="filter-options" data-max-visible="5">
-      {% for tag in filter_tags %}
-      <label{% if loop.index > 5 %} class="filter-overflow" style="display:none"{% endif %}><input type="checkbox" data-filter-type="tags" data-filter-id="{{ tag.id }}" data-filter-value="{{ tag.name }}"> {{ tag.name }}</label>
-      {% endfor %}
-      {% if filter_tags|length > 5 %}
-      <button class="filter-show-more" type="button">Show {{ filter_tags|length - 5 }} more</button>
-      {% endif %}
-    </div>
-  </details>
-  {% endif %}
-
-  </div>
-{% endif %}
+{# Book filters now render inline in the action bar as a popover — see filter_control block below. #}
 
 </aside>
 
@@ -315,10 +162,158 @@
 
 <div id="popover-overlay"></div>
 <div class="main-content-area">
-    <div class="action-bar">{% if request.endpoint in ('web.index', 'web.books', 'web.books_list') %}<div class="action-bar-group"><button type="button" id="mobile-filters-toggle" class="sort-button mobile-filters-btn">
+    <div class="action-bar">{% if request.endpoint in ('web.index', 'web.books', 'web.books_list') %}<div class="action-bar-group"><details class="filter-options-dropdown">
+    <summary id="mobile-filters-toggle" class="sort-button mobile-filters-btn">
       <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="#581C1C" viewBox="0 0 256 256"><path d="M230.6,49.53A15.81,15.81,0,0,0,216,40H40A16,16,0,0,0,28.19,66.76l.08.09L96,139.17V216a16,16,0,0,0,24.87,13.32l32-21.34A16,16,0,0,0,160,194.66V139.17l67.74-72.32.08-.09A15.8,15.8,0,0,0,230.6,49.53ZM40,56h0Zm106.18,74.58A8,8,0,0,0,144,136v58.66L112,216V136a8,8,0,0,0-2.16-5.47L40,56H216Z"></path></svg>
       Filter
-    </button>{% block sort_control %}{% endblock %}{% block action_bar %}{% endblock %}</div>{% endif %}<div class="action-bar-group">{% block search_control %}{% endblock %}{% if not g.get('setup_mode') and request.endpoint in ('web.index', 'web.books', 'web.books_list') and (current_user.is_authenticated or g.allow_anonymous) %}<details class="user-popover" id="mobile-user-popover">
+    </summary>
+    <div class="filter-options-popover">
+      <div class="filter-options-popover-arrow"></div>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="clear-filters-btn" id="clear-filters" style="display:none;">Clear Filters</button>
+      <div class="side-wrapper" id="sidebar-filters">
+
+      <details class="filter-section" open>
+        <summary class="filter-section-title">Shelves <span class="sidebar-create-shelf-btn" id="sidebar-create-shelf-btn">+</span></summary>
+        <div class="sidebar-create-shelf">
+          <div class="create-shelf-popover" id="sidebar-create-shelf-popover" style="display:none;">
+            <div class="create-shelf-form">
+              <span class="create-shelf-header">Create Shelf</span>
+              <input type="text" id="sidebar-new-shelf-name" placeholder="Shelf name" class="create-shelf-input" autocomplete="off">
+              <span class="create-shelf-error" id="sidebar-create-shelf-error"></span>
+              <label class="create-shelf-public"><input type="checkbox" id="sidebar-new-shelf-public"> Visible to all users</label>
+              {% if config.config_kobo_sync %}
+              <label class="create-shelf-public"><input type="checkbox" id="sidebar-new-shelf-kobo"> Sync with Kobo</label>
+              {% endif %}
+              <button type="button" id="sidebar-create-shelf-submit" class="create-shelf-submit">Save</button>
+            </div>
+          </div>
+        </div>
+        <div class="filter-options" data-max-visible="5">
+          {% if g.shelves_access %}
+          {% for shelf in g.shelves_access %}
+          <div class="shelf-filter-item{% if loop.index > 5 %} filter-overflow{% endif %}"{% if loop.index > 5 %} style="display:none"{% endif %}>
+            <label><input type="checkbox" data-filter-type="shelf" data-filter-id="{{ shelf.id }}" data-filter-value="{{ shelf.name }}" data-book-count="{{ shelf.books.count() }}"> {{ shelf.name }}</label>
+            <div class="shelf-menu">
+              <span class="shelf-menu-btn">
+                <svg width="18" height="18" fill="currentColor" viewBox="0 0 256 256"><path d="M144,128a16,16,0,1,1-16-16A16,16,0,0,1,144,128ZM60,112a16,16,0,1,0,16,16A16,16,0,0,0,60,112Zm136,0a16,16,0,1,0,16,16A16,16,0,0,0,196,112Z"></path></svg>
+              </span>
+              <div class="shelf-menu-popover" style="display:none;">
+                <a class="shelf-menu-item shelf-edit-btn" data-shelf-id="{{ shelf.id }}" data-shelf-name="{{ shelf.name }}" data-shelf-public="{{ shelf.is_public }}" data-shelf-kobo="{{ shelf.kobo_sync|int }}">Edit</a>
+                <a class="shelf-menu-item shelf-delete-btn" data-shelf-id="{{ shelf.id }}" data-shelf-name="{{ shelf.name }}" data-href="{{ url_for('shelf.delete_shelf', shelf_id=shelf.id) }}">Delete</a>
+              </div>
+            </div>
+          </div>
+          {% endfor %}
+          {% if g.shelves_access|length > 5 %}
+          <button class="filter-show-more" type="button">Show {{ g.shelves_access|length - 5 }} more</button>
+          {% endif %}
+          {% endif %}
+        </div>
+      </details>
+
+      {% if filter_authors %}
+      <details class="filter-section" open>
+        <summary class="filter-section-title">Authors</summary>
+        <div class="filter-options" data-max-visible="5">
+          {% for author in filter_authors %}
+          <label{% if loop.index > 5 %} class="filter-overflow" style="display:none"{% endif %}><input type="checkbox" data-filter-type="author" data-filter-id="{{ author.id }}" data-filter-value="{{ author.name }}"> {{ author.name }}</label>
+          {% endfor %}
+          {% if filter_authors|length > 5 %}
+          <button class="filter-show-more" type="button">Show {{ filter_authors|length - 5 }} more</button>
+          {% endif %}
+        </div>
+      </details>
+      {% endif %}
+
+      {% if filter_series %}
+      <details class="filter-section" open>
+        <summary class="filter-section-title">Series</summary>
+        <div class="filter-options" data-max-visible="5">
+          {% for s in filter_series %}
+          <label{% if loop.index > 5 %} class="filter-overflow" style="display:none"{% endif %}><input type="checkbox" data-filter-type="series" data-filter-id="{{ s.id }}" data-filter-value="{{ s.name }}"> {{ s.name }}</label>
+          {% endfor %}
+          {% if filter_series|length > 5 %}
+          <button class="filter-show-more" type="button">Show {{ filter_series|length - 5 }} more</button>
+          {% endif %}
+        </div>
+      </details>
+      {% endif %}
+
+      {% if filter_languages %}
+      <details class="filter-section" open>
+        <summary class="filter-section-title">Language</summary>
+        <div class="filter-options" data-max-visible="5">
+          {% for lang in filter_languages %}
+          <label{% if loop.index > 5 %} class="filter-overflow" style="display:none"{% endif %}><input type="checkbox" data-filter-type="languages" data-filter-value="{{ lang.lang_code }}"> {{ lang.display_name }}</label>
+          {% endfor %}
+          {% if filter_languages|length > 5 %}
+          <button class="filter-show-more" type="button">Show {{ filter_languages|length - 5 }} more</button>
+          {% endif %}
+        </div>
+      </details>
+      {% endif %}
+
+      <details class="filter-section" open>
+        <summary class="filter-section-title">Rating</summary>
+        <div class="filter-options">
+          {% for stars in [5, 4, 3, 2, 1] %}
+          <label><input type="checkbox" data-filter-type="rating" data-filter-value="{{ stars }}"> {{ '★' * stars }}{{ '☆' * (5 - stars) }}</label>
+          {% endfor %}
+        </div>
+      </details>
+
+      <details class="filter-section" open>
+        <summary class="filter-section-title">Progress</summary>
+        <div class="filter-options">
+          <label><input type="checkbox" data-filter-type="progress" data-filter-value="unstarted"> Not Started</label>
+          <label><input type="checkbox" data-filter-type="progress" data-filter-value="inprogress"> In Progress</label>
+          <label><input type="checkbox" data-filter-type="progress" data-filter-value="finished"> Finished</label>
+        </div>
+      </details>
+
+      <details class="filter-section" open>
+        <summary class="filter-section-title">Published</summary>
+        <div class="filter-options">
+          <label><input type="checkbox" data-filter-type="pubdate" data-filter-value="2"> Last 2 years</label>
+          <label><input type="checkbox" data-filter-type="pubdate" data-filter-value="5"> 2–5 years ago</label>
+          <label><input type="checkbox" data-filter-type="pubdate" data-filter-value="10"> 5–10 years ago</label>
+          <label><input type="checkbox" data-filter-type="pubdate" data-filter-value="20"> 10–20 years ago</label>
+          <label><input type="checkbox" data-filter-type="pubdate" data-filter-value="999"> 20+ years ago</label>
+        </div>
+      </details>
+
+      {% if filter_publishers %}
+      <details class="filter-section" open>
+        <summary class="filter-section-title">Publishers</summary>
+        <div class="filter-options" data-max-visible="5">
+          {% for pub in filter_publishers %}
+          <label{% if loop.index > 5 %} class="filter-overflow" style="display:none"{% endif %}><input type="checkbox" data-filter-type="publishers" data-filter-id="{{ pub.id }}" data-filter-value="{{ pub.name }}"> {{ pub.name }}</label>
+          {% endfor %}
+          {% if filter_publishers|length > 5 %}
+          <button class="filter-show-more" type="button">Show {{ filter_publishers|length - 5 }} more</button>
+          {% endif %}
+        </div>
+      </details>
+      {% endif %}
+
+      {% if filter_tags %}
+      <details class="filter-section" open>
+        <summary class="filter-section-title">Tags</summary>
+        <div class="filter-options" data-max-visible="5">
+          {% for tag in filter_tags %}
+          <label{% if loop.index > 5 %} class="filter-overflow" style="display:none"{% endif %}><input type="checkbox" data-filter-type="tags" data-filter-id="{{ tag.id }}" data-filter-value="{{ tag.name }}"> {{ tag.name }}</label>
+          {% endfor %}
+          {% if filter_tags|length > 5 %}
+          <button class="filter-show-more" type="button">Show {{ filter_tags|length - 5 }} more</button>
+          {% endif %}
+        </div>
+      </details>
+      {% endif %}
+
+      </div>
+    </div>
+  </details>{% block sort_control %}{% endblock %}{% block action_bar %}{% endblock %}</div>{% endif %}<div class="action-bar-group">{% block search_control %}{% endblock %}{% if not g.get('setup_mode') and request.endpoint in ('web.index', 'web.books', 'web.books_list') and (current_user.is_authenticated or g.allow_anonymous) %}<details class="user-popover" id="mobile-user-popover">
       <summary class="nav-button">
          <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" fill="#000000" viewBox="0 0 256 256"><path d="M128,24A104,104,0,1,0,232,128,104.11,104.11,0,0,0,128,24ZM74.08,197.5a64,64,0,0,1,107.84,0,87.83,87.83,0,0,1-107.84,0ZM96,120a32,32,0,1,1,32,32A32,32,0,0,1,96,120Zm97.76,66.41a79.66,79.66,0,0,0-36.06-28.75,48,48,0,1,0-59.4,0,79.66,79.66,0,0,0-36.06,28.75,88,88,0,1,1,131.52,0Z"></path></svg>
       </summary>
@@ -462,7 +457,7 @@
         }
 
         function registerDetailsPopovers() {
-          document.querySelectorAll('details.user-popover, details.sort-dropdown, details.detail-icon-dropdown, details.detail-action-dropdown, details.view-options-dropdown').forEach(function(d) {
+          document.querySelectorAll('details.user-popover, details.sort-dropdown, details.detail-icon-dropdown, details.detail-action-dropdown, details.view-options-dropdown, details.filter-options-dropdown').forEach(function(d) {
             if (d.dataset.popoverRegistered) return;
             d.dataset.popoverRegistered = 'true';
             var close = register(function() {
@@ -499,7 +494,7 @@
         // a keyboard user tabbing to and activating some other control is
         // intentional, not an accidental tap position.
         function openDetailsPopovers() {
-          return document.querySelectorAll('details.sort-dropdown[open], details.user-popover[open], details.detail-icon-dropdown[open], details.detail-action-dropdown[open], details.view-options-dropdown[open]');
+          return document.querySelectorAll('details.sort-dropdown[open], details.user-popover[open], details.detail-icon-dropdown[open], details.detail-action-dropdown[open], details.view-options-dropdown[open], details.filter-options-dropdown[open]');
         }
         var suppressNextPopoverClick = false;
         document.addEventListener('pointerdown', function(e) {
