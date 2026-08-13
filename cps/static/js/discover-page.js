@@ -5,8 +5,6 @@ window.initDiscoverPage = function() {
     documentListeners.push({ event: event, handler: handler });
   }
 
-  var rowScrollCleanups = [];
-
   // --- Book popover ---
   // Adapted from author.html's inline popover script. The one deliberate
   // change: click delegation is bound to the whole .discover-page root
@@ -137,57 +135,32 @@ window.initDiscoverPage = function() {
   })();
 
   // --- App-wide backdrop ---
-  // Shared by the hero and every row: whichever section is currently in
-  // view (see the active-section tracking below) keeps this backdrop set to
-  // a blurred version of whichever book is currently centered within it —
-  // the hero's active Spotlight card, or a row's closest-to-center cover.
-  // Two stacked layers crossfaded via the CSS opacity transition on
-  // .discover-app-backdrop.
+  // A single blurred backdrop behind the whole page, set once from the
+  // first row's (the hero/Spotlight section's) current book and left
+  // alone — it deliberately does NOT track scrolling through the hero
+  // carousel or the rows below. It used to follow whichever book was
+  // nearest the viewport center as you scrolled, but that read as the
+  // whole page's background restlessly changing underneath you rather
+  // than a calm, ambient backdrop.
   var appWrapper = document.querySelector('.app-wrapper');
-  var appBackdropA = null;
-  var appBackdropB = null;
+  var appBackdrop = null;
   if (appWrapper) {
-    appBackdropA = document.createElement('div');
-    appBackdropA.className = 'discover-app-backdrop';
-    appBackdropB = document.createElement('div');
-    appBackdropB.className = 'discover-app-backdrop';
-    appWrapper.insertBefore(appBackdropB, appWrapper.firstChild);
-    appWrapper.insertBefore(appBackdropA, appWrapper.firstChild);
+    appBackdrop = document.createElement('div');
+    appBackdrop.className = 'discover-app-backdrop';
+    appWrapper.insertBefore(appBackdrop, appWrapper.firstChild);
   }
 
-  var frontLayer = null;
-  var currentBackdropImage = null;
-  var hasRevealedBackdrop = false;
-
-  // Always waits for the image to actually be loaded (or already cached)
-  // before applying it — not just on the very first call. A previous
-  // version only did this for the hero's first slide specifically; now that
-  // rows feed this same function with covers that may not have been
-  // preloaded at all (lazy-loaded <img> tags), every caller needs the same
-  // safety, or the backdrop div can end up with a background-image the
-  // browser hasn't fetched yet and paint as nothing. For anything already
-  // loaded/cached this resolves essentially synchronously, so it doesn't
-  // add perceptible delay to normal crossfades.
+  // Waits for the image to actually be loaded (or already cached) before
+  // applying it, so the backdrop div doesn't end up with a
+  // background-image the browser hasn't fetched yet and paint as nothing.
   function setBackdropImage(cssUrl) {
-    if (!appBackdropA || !cssUrl || cssUrl === currentBackdropImage) return;
+    if (!appBackdrop || !cssUrl) return;
     var match = /url\(["']?([^"')]+)["']?\)/.exec(cssUrl);
     var rawUrl = match ? match[1] : null;
 
     function apply() {
-      var instant = !hasRevealedBackdrop;
-      hasRevealedBackdrop = true;
-      currentBackdropImage = cssUrl;
-      var incoming = frontLayer === appBackdropA ? appBackdropB : appBackdropA;
-      var outgoing = frontLayer === appBackdropA ? appBackdropA : appBackdropB;
-      if (instant) incoming.style.transition = 'none';
-      incoming.style.backgroundImage = cssUrl;
-      incoming.style.opacity = 1;
-      outgoing.style.opacity = 0;
-      if (instant) {
-        void incoming.offsetWidth;
-        incoming.style.transition = '';
-      }
-      frontLayer = incoming;
+      appBackdrop.style.backgroundImage = cssUrl;
+      appBackdrop.style.opacity = 1;
     }
 
     if (!rawUrl) { apply(); return; }
@@ -204,26 +177,14 @@ window.initDiscoverPage = function() {
     if (img.complete) finish();
   }
 
-  // --- Active-section tracking ---
-  // Determines which .discover-slide is currently in view so the hero and
-  // row backdrop-trackers below know whether their own scroll updates
-  // should actually reach the shared backdrop right now, or whether they're
-  // just keeping their own "current book" bookkeeping current for whenever
-  // they do become the active section.
-  var activeSectionEl = null;
-  function isSectionActive(el) { return el === activeSectionEl; }
-
   // --- Hero slider (Spotlight) ---
   var heroCleanup = null;
-  var heroSectionEl = null;
-  var heroGetImage = function() { return null; };
   (function() {
     var hero = document.querySelector('.discover-hero');
     if (!hero) return;
     var track = hero.querySelector('.discover-hero-track');
     var slides = hero.querySelectorAll('.discover-hero-slide');
     if (!track || !slides.length) return;
-    heroSectionEl = hero;
 
     function slideImg(i) {
       var slideBackdrop = slides[i] && slides[i].querySelector('.discover-hero-backdrop');
@@ -248,7 +209,6 @@ window.initDiscoverPage = function() {
     });
 
     var current = 0;
-    heroGetImage = function() { return slideImg(current); };
 
     function setActiveSlide(i) {
       slides.forEach(function(s, idx) { s.classList.toggle('active', idx === i); });
@@ -283,11 +243,12 @@ window.initDiscoverPage = function() {
 
     // Which card counts as "active" is whichever one's center is closest to
     // the track's center, checked live on every 'scroll' event (rAF-
-    // coalesced, not debounced) so the highlight and backdrop update the
-    // moment the closest card changes — while the scroll/snap is still
-    // moving, not after it settles. scrollend is a cheap correctness
-    // backstop for browsers that support it, not what drives the visible
-    // update.
+    // coalesced, not debounced) so the highlight updates the moment the
+    // closest card changes — while the scroll/snap is still moving, not
+    // after it settles. scrollend is a cheap correctness backstop for
+    // browsers that support it, not what drives the visible update. This
+    // only moves the active-card highlight now — the app-wide backdrop is
+    // set once below and doesn't follow the carousel.
     function updateActiveFromScroll() {
       var trackRect = track.getBoundingClientRect();
       var trackCenter = trackRect.left + trackRect.width / 2;
@@ -304,7 +265,6 @@ window.initDiscoverPage = function() {
       if (closestIndex === current) return;
       current = closestIndex;
       setActiveSlide(current);
-      if (isSectionActive(hero)) setBackdropImage(slideImg(current));
     }
 
     var scrollRaf = null;
@@ -320,6 +280,7 @@ window.initDiscoverPage = function() {
     if (supportsScrollend) track.addEventListener('scrollend', updateActiveFromScroll);
 
     setActiveSlide(0);
+    setBackdropImage(slideImg(0));
 
     heroCleanup = function() {
       track.removeEventListener('scroll', onHeroTrackScroll);
@@ -329,100 +290,10 @@ window.initDiscoverPage = function() {
     };
   })();
 
-  // --- Row backdrop tracking ---
-  // Mirrors the hero's own closest-card-to-center tracking, generalized to
-  // each row: while a row is the section currently in view, its app-wide
-  // backdrop follows whichever cover is nearest its track's center.
-  var rowSections = [];
-  document.querySelectorAll('.discover-row.discover-slide').forEach(function(rowEl) {
-    var track = rowEl.querySelector('.discover-row-track');
-    var cards = track ? track.querySelectorAll('.discover-card') : [];
-    if (!track || !cards.length) return;
-
-    function cardImg(card) {
-      var img = card.querySelector('img');
-      return img && img.src ? 'url("' + img.src + '")' : null;
-    }
-
-    var currentImg = cardImg(cards[0]);
-    function getImage() { return currentImg; }
-
-    function updateFromScroll() {
-      var trackRect = track.getBoundingClientRect();
-      var trackCenter = trackRect.left + trackRect.width / 2;
-      var closest = cards[0];
-      var closestDist = Infinity;
-      cards.forEach(function(c) {
-        var r = c.getBoundingClientRect();
-        var dist = Math.abs((r.left + r.width / 2) - trackCenter);
-        if (dist < closestDist) {
-          closestDist = dist;
-          closest = c;
-        }
-      });
-      var img = cardImg(closest);
-      if (!img || img === currentImg) return;
-      currentImg = img;
-      if (isSectionActive(rowEl)) setBackdropImage(currentImg);
-    }
-
-    var scrollRaf = null;
-    function onScroll() {
-      if (scrollRaf) return;
-      scrollRaf = requestAnimationFrame(function() {
-        scrollRaf = null;
-        updateFromScroll();
-      });
-    }
-    track.addEventListener('scroll', onScroll);
-    var supportsScrollend = 'onscrollend' in window;
-    if (supportsScrollend) track.addEventListener('scrollend', updateFromScroll);
-
-    rowSections.push({ el: rowEl, getImage: getImage });
-
-    rowScrollCleanups.push(function() {
-      track.removeEventListener('scroll', onScroll);
-      if (supportsScrollend) track.removeEventListener('scrollend', updateFromScroll);
-      if (scrollRaf) cancelAnimationFrame(scrollRaf);
-    });
-  });
-
-  // --- Section observer ---
-  // Watches every .discover-slide (hero + rows) and, whenever one crosses
-  // 50% visibility, marks it active and immediately pushes its current book
-  // to the shared backdrop.
-  var sectionObserver = null;
-  (function() {
-    var wrapperEl = document.querySelector('.main-content-wrapper');
-    var sections = [];
-    if (heroSectionEl) sections.push({ el: heroSectionEl, getImage: function() { return heroGetImage(); } });
-    sections = sections.concat(rowSections);
-    if (!wrapperEl || !sections.length) return;
-
-    sectionObserver = new IntersectionObserver(function(entries) {
-      entries.forEach(function(entry) {
-        if (entry.intersectionRatio <= 0.5) return;
-        var match = null;
-        for (var i = 0; i < sections.length; i++) {
-          if (sections[i].el === entry.target) { match = sections[i]; break; }
-        }
-        if (!match) return;
-        activeSectionEl = match.el;
-        var img = match.getImage();
-        if (img) setBackdropImage(img);
-      });
-    }, { root: wrapperEl, threshold: 0.5 });
-    sections.forEach(function(s) { sectionObserver.observe(s.el); });
-  })();
-
   return function destroyDiscoverPage() {
-    rowScrollCleanups.forEach(function(cleanup) { cleanup(); });
-    rowScrollCleanups = [];
     if (popoverCleanup) popoverCleanup();
     if (heroCleanup) heroCleanup();
-    if (sectionObserver) sectionObserver.disconnect();
-    if (appBackdropA) appBackdropA.remove();
-    if (appBackdropB) appBackdropB.remove();
+    if (appBackdrop) appBackdrop.remove();
     documentListeners.forEach(function(entry) {
       document.removeEventListener(entry.event, entry.handler);
     });

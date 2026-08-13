@@ -604,6 +604,99 @@
       next();
     }
 
+    // Patches everything except the main content area: body class,
+    // sidebar, action bar, nav slot, url, title, popovers, active nav
+    // highlight. Split out from the main-content swap so slideToPage can
+    // animate the content area independently while updating the rest of
+    // the chrome immediately.
+    function applyPageChrome(doc, url) {
+      // 1. Update body class
+      document.body.className = doc.body.className;
+
+      // 2. Handle sidebar
+      var newSidebar = doc.querySelector('aside.sidebar');
+      var currentSidebar = document.querySelector('aside.sidebar');
+      var popoverOverlay = document.getElementById('popover-overlay');
+
+      if (newSidebar) {
+        if (currentSidebar) {
+          currentSidebar.className = newSidebar.className;
+          currentSidebar.innerHTML = newSidebar.innerHTML;
+        } else {
+          popoverOverlay.parentNode.insertBefore(newSidebar, popoverOverlay);
+        }
+        initFilterShowMore();
+      } else if (currentSidebar) {
+        currentSidebar.remove();
+      }
+
+      // 3. Replace action bar
+      var newActionBar = doc.querySelector('.action-bar');
+      var currentActionBar = document.querySelector('.action-bar');
+      if (newActionBar && currentActionBar) {
+        currentActionBar.innerHTML = newActionBar.innerHTML;
+      }
+
+      // 3b. Replace nav slot (bottom navbar, or the close button it's
+      // swapped out for on book detail / edit profile / settings)
+      var newNavSlot = doc.querySelector('#nav-slot');
+      var currentNavSlot = document.querySelector('#nav-slot');
+      if (newNavSlot && currentNavSlot) {
+        // The server always renders #nav-active-pill with no inline
+        // position, so replacing nav-slot's innerHTML recreates it from
+        // scratch — without this, it pops in at (0,0) and grows into
+        // place instead of sliding from its old spot like a toggle.
+        // Carry the old position over onto the new pill (transition
+        // disabled) before letting updateNavActiveState animate it to
+        // its real target below.
+        var oldPill = document.getElementById('nav-active-pill');
+        var oldPillPos = (oldPill && oldPill.style.opacity === '1') ? {
+          left: oldPill.style.left, top: oldPill.style.top,
+          width: oldPill.style.width, height: oldPill.style.height
+        } : null;
+
+        currentNavSlot.innerHTML = newNavSlot.innerHTML;
+
+        var newPill = oldPillPos && document.getElementById('nav-active-pill');
+        if (newPill) {
+          newPill.style.transition = 'none';
+          newPill.style.opacity = '1';
+          newPill.style.left = oldPillPos.left;
+          newPill.style.top = oldPillPos.top;
+          newPill.style.width = oldPillPos.width;
+          newPill.style.height = oldPillPos.height;
+          void newPill.offsetWidth;
+          newPill.style.transition = '';
+        }
+      }
+
+      // 4. Update browser URL
+      history.pushState({ ajaxNav: true }, '', url);
+
+      // 5. Update document title
+      var newTitle = doc.querySelector('title');
+      if (newTitle) document.title = newTitle.textContent;
+
+      // 6. Register new details-based popovers (sort dropdown, etc.)
+      window.Popovers.registerDetailsPopovers();
+
+      // 7. Refresh which navbar item is highlighted as active
+      window.updateNavActiveState();
+    }
+
+    // Executes the scripts embedded in a freshly-inserted main content
+    // element, plus the page-specific block js scripts.
+    function runPageScripts(doc, mainContentEl) {
+      executePageScripts(mainContentEl, function() {
+        var newPageScripts = doc.getElementById('page-scripts');
+        var currentPageScripts = document.getElementById('page-scripts');
+        if (newPageScripts && currentPageScripts) {
+          currentPageScripts.innerHTML = newPageScripts.innerHTML;
+          executePageScripts(currentPageScripts);
+        }
+      });
+    }
+
     // General AJAX page navigation
     window.navigateAjax = function(url) {
       // Close any open popovers immediately
@@ -619,78 +712,159 @@
         .then(function(r) { return r.text(); })
         .then(function(html) {
           var doc = new DOMParser().parseFromString(html, 'text/html');
-
-          // 1. Update body class
-          document.body.className = doc.body.className;
-
-          // 2. Handle sidebar
-          var newSidebar = doc.querySelector('aside.sidebar');
-          var currentSidebar = document.querySelector('aside.sidebar');
-          var popoverOverlay = document.getElementById('popover-overlay');
-
-          if (newSidebar) {
-            if (currentSidebar) {
-              currentSidebar.className = newSidebar.className;
-              currentSidebar.innerHTML = newSidebar.innerHTML;
-            } else {
-              popoverOverlay.parentNode.insertBefore(newSidebar, popoverOverlay);
-            }
-            initFilterShowMore();
-          } else if (currentSidebar) {
-            currentSidebar.remove();
-          }
-
-          // 3. Replace action bar
-          var newActionBar = doc.querySelector('.action-bar');
-          var currentActionBar = document.querySelector('.action-bar');
-          if (newActionBar && currentActionBar) {
-            currentActionBar.innerHTML = newActionBar.innerHTML;
-          }
-
-          // 3b. Replace nav slot (bottom navbar, or the close button it's
-          // swapped out for on book detail / edit profile / settings)
-          var newNavSlot = doc.querySelector('#nav-slot');
-          var currentNavSlot = document.querySelector('#nav-slot');
-          if (newNavSlot && currentNavSlot) {
-            currentNavSlot.innerHTML = newNavSlot.innerHTML;
-          }
-
-          // 4. Replace main content
           var newMainContent = doc.querySelector('.main-content-wrapper');
           var currentMainContent = document.querySelector('.main-content-wrapper');
           if (newMainContent && currentMainContent) {
             currentMainContent.innerHTML = newMainContent.innerHTML;
           }
-
-          // 5. Execute inline scripts in the new main content
-          executePageScripts(currentMainContent, function() {
-            // 6. Replace and execute page-specific scripts (block js)
-            var newPageScripts = doc.getElementById('page-scripts');
-            var currentPageScripts = document.getElementById('page-scripts');
-            if (newPageScripts && currentPageScripts) {
-              currentPageScripts.innerHTML = newPageScripts.innerHTML;
-              executePageScripts(currentPageScripts);
-            }
-          });
-
-          // 7. Update browser URL
-          history.pushState({ ajaxNav: true }, '', url);
-
-          // 8. Update document title
-          var newTitle = doc.querySelector('title');
-          if (newTitle) document.title = newTitle.textContent;
-
-          // 9. Register new details-based popovers (sort dropdown, etc.)
-          window.Popovers.registerDetailsPopovers();
-
-          // 10. Refresh which navbar item is highlighted as active
-          window.updateNavActiveState();
+          runPageScripts(doc, currentMainContent);
+          applyPageChrome(doc, url);
         })
         .catch(function(err) {
           console.error('AJAX nav failed, falling back:', err);
           window.location.href = url;
         });
     };
+
+    // --- Books <-> Discover instant preload cache ---
+    // Fetched in the background as soon as either page loads, so switching
+    // between them never waits on a server round trip.
+    window.__navPreloadCache = {};
+
+    function preloadPage(url) {
+      if (!url || window.__navPreloadCache[url]) return;
+      fetch(url)
+        .then(function(r) { return r.text(); })
+        .then(function(html) {
+          window.__navPreloadCache[url] = new DOMParser().parseFromString(html, 'text/html');
+        })
+        .catch(function() {});
+    }
+
+    function getNavUrls() {
+      var booksBtn = document.getElementById('nav-books');
+      var discoverBtn = document.getElementById('nav-discover');
+      return {
+        books: booksBtn ? booksBtn.dataset.booksUrl : null,
+        discover: discoverBtn ? discoverBtn.dataset.discoverUrl : null
+      };
+    }
+
+    // Swaps to a preloaded (or freshly fetched) page with a real push-style
+    // slide: the outgoing content and the incoming content are both on
+    // screen at once, sliding past each other, with the incoming page
+    // starting fully off screen. direction 'right' = moving forward to
+    // Discover (new content enters from off screen on the right); 'left' =
+    // moving back to Books (new content enters from off screen on the left).
+    var SLIDE_MS = 300;
+
+    function slideToPage(url, direction) {
+      var wrapper = document.querySelector('.main-content-wrapper');
+      if (!wrapper) { window.navigateAjax(url); return; }
+
+      window.Popovers.closeAll();
+      if (window.__booksPageDestroy) {
+        window.__booksPageDestroy();
+        window.__booksPageDestroy = null;
+      }
+
+      var cached = window.__navPreloadCache[url];
+      if (cached) delete window.__navPreloadCache[url];
+
+      function runSlide(doc) {
+        var exitX = direction === 'right' ? '-100%' : '100%';
+        var enterX = direction === 'right' ? '100%' : '-100%';
+        var easing = 'transform ' + SLIDE_MS + 'ms cubic-bezier(0.32, 0.72, 0, 1)';
+
+        // .app-wrapper's background color depends on the body's page class
+        // (e.g. navy for Discover, red everywhere else — see body.discover
+        // .app-wrapper in style.css) and some page content leaves that
+        // background showing through in places. applyPageChrome flips
+        // document.body.className instantly, well before the slide
+        // finishes, so without a per-pane background snapshot the shared
+        // app-wrapper background behind both panes would flip color
+        // immediately and flash through before the new content visually
+        // covers the screen.
+        var appWrapper = document.querySelector('.app-wrapper');
+        var outgoingBg = appWrapper ? getComputedStyle(appWrapper).backgroundColor : '';
+
+        // Freeze the wrapper to its current on-screen height so the two
+        // absolutely-positioned panes below have a stable box to sit in
+        // (position:absolute takes them out of flow, which would
+        // otherwise collapse the wrapper to zero height).
+        var scrollTop = wrapper.scrollTop;
+        wrapper.style.height = wrapper.getBoundingClientRect().height + 'px';
+        wrapper.style.position = 'relative';
+
+        var outgoing = document.createElement('div');
+        outgoing.className = 'nav-slide-pane';
+        outgoing.style.cssText = 'position:absolute; top:0; left:0; width:100%; height:100%; overflow:hidden; background-color:' + outgoingBg + ';';
+        while (wrapper.firstChild) outgoing.appendChild(wrapper.firstChild);
+        outgoing.scrollTop = scrollTop;
+        wrapper.appendChild(outgoing);
+
+        var incoming = document.createElement('div');
+        incoming.className = 'nav-slide-pane';
+        incoming.style.cssText = 'position:absolute; top:0; left:0; width:100%; height:100%; overflow:hidden; transform: translateX(' + enterX + ');';
+        var newMainContent = doc.querySelector('.main-content-wrapper');
+        if (newMainContent) incoming.innerHTML = newMainContent.innerHTML;
+        wrapper.appendChild(incoming);
+
+        runPageScripts(doc, incoming);
+        applyPageChrome(doc, url);
+
+        // Now that body's class reflects the new page, snapshot its
+        // (possibly different) app-wrapper background for the incoming pane.
+        incoming.style.backgroundColor = appWrapper ? getComputedStyle(appWrapper).backgroundColor : '';
+
+        // Force a reflow so the browser registers the panes' starting
+        // positions before we animate them.
+        void wrapper.offsetWidth;
+
+        outgoing.style.transition = easing;
+        incoming.style.transition = easing;
+        outgoing.style.transform = 'translateX(' + exitX + ')';
+        incoming.style.transform = 'translateX(0)';
+
+        setTimeout(function() {
+          // Unwrap: incoming's children become the wrapper's direct
+          // content again, restoring normal (non-absolute, scrollable) flow.
+          while (incoming.firstChild) wrapper.appendChild(incoming.firstChild);
+          outgoing.remove();
+          incoming.remove();
+          wrapper.style.height = '';
+          wrapper.style.position = '';
+
+          // Re-warm the cache for the page we just left, so toggling back
+          // and forth stays instant.
+          var urls = getNavUrls();
+          preloadPage(url === urls.books ? urls.discover : urls.books);
+        }, SLIDE_MS);
+      }
+
+      if (cached) {
+        runSlide(cached);
+      } else {
+        fetch(url)
+          .then(function(r) { return r.text(); })
+          .then(function(html) {
+            runSlide(new DOMParser().parseFromString(html, 'text/html'));
+          })
+          .catch(function(err) {
+            console.error('AJAX nav failed, falling back:', err);
+            window.location.href = url;
+          });
+      }
+    }
+
+    // Preload whichever of Books/Discover we're not currently on, shortly
+    // after this page finishes loading.
+    (function() {
+      var urls = getNavUrls();
+      if (!urls.books || !urls.discover) return;
+      var onDiscover = window.location.pathname === new URL(urls.discover, window.location.origin).pathname;
+      setTimeout(function() { preloadPage(onDiscover ? urls.books : urls.discover); }, 300);
+    })();
 
     // --- Close button (book detail, edit profile, settings) ---
     // These pages are always entered from somewhere in-app (a book cover,
@@ -722,7 +896,7 @@
         return;
       }
 
-      window.navigateAjax(booksUrl);
+      slideToPage(booksUrl, 'left');
     }
 
     function refreshBooksGrid(booksUrl, grid) {
@@ -761,7 +935,7 @@
 
     function navigateToDiscover() {
       var discoverUrl = document.getElementById('nav-discover').dataset.discoverUrl;
-      window.navigateAjax(discoverUrl);
+      slideToPage(discoverUrl, 'right');
     }
 
     // --- Admin button ---
