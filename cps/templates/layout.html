@@ -715,6 +715,7 @@
     var overlayDestroy = null;
     var overlaySavedNavSlot = null;
     var overlaySavedTitle = null;
+    var overlayPathname = null;
 
     window.openOverlayPage = function(url) {
       if (overlayEl) teardownOverlay();
@@ -785,6 +786,7 @@
             });
           });
 
+          overlayPathname = new URL(url, window.location.origin).pathname;
           history.pushState({ overlay: true }, '', url);
           window.Popovers.registerDetailsPopovers();
         })
@@ -810,6 +812,7 @@
         document.title = overlaySavedTitle;
         overlaySavedTitle = null;
       }
+      overlayPathname = null;
     }
 
     // General AJAX page navigation
@@ -1147,13 +1150,16 @@
 
     // Handle browser back/forward
     window.addEventListener('popstate', function(e) {
-      // An open overlay means this popstate is the X button (or the
-      // browser's own back button) closing it — the underlying page is
-      // already fully alive, so just tear the overlay down instantly.
-      if (overlayEl) {
+      // An open overlay's own content can trigger popstate itself — e.g.
+      // clicking a same-page anchor link (Settings' sidebar nav) fires
+      // one in Chromium even though it never left /settings. Only treat
+      // this as "closing the overlay" if the URL actually changed away
+      // from the overlay's own page; otherwise leave it open.
+      if (overlayEl && window.location.pathname !== overlayPathname) {
         teardownOverlay();
         return;
       }
+      if (overlayEl) return;
       // Forward/back landing back on a now-stale overlay history entry
       // (overlay already closed some other way) has nothing live to
       // restore — fall back to a reload, same as the existing ajaxNav case.
