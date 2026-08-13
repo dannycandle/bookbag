@@ -27,6 +27,14 @@
   <div class="action-item slider-container">
     <input type="range" class="cover-size-slider" id="cover-size-slider" min="168" max="360" value="224">
   </div>
+  <div class="action-item view-toggle" id="books-view-toggle" role="group" aria-label="{{ _('Books view') }}">
+    <button type="button" class="view-toggle-btn" data-view="grid" aria-label="{{ _('Grid view') }}" aria-pressed="true">
+      <svg width="16" height="16" viewBox="0 0 256 256" fill="currentColor"><path d="M104,40H56A16,16,0,0,0,40,56v48a16,16,0,0,0,16,16h48a16,16,0,0,0,16-16V56A16,16,0,0,0,104,40Zm0,64H56V56h48v48Zm96-64H152a16,16,0,0,0-16,16v48a16,16,0,0,0,16,16h48a16,16,0,0,0,16-16V56A16,16,0,0,0,200,40Zm0,64H152V56h48v48Zm-96,32H56a16,16,0,0,0-16,16v48a16,16,0,0,0,16,16h48a16,16,0,0,0,16-16V152A16,16,0,0,0,104,136Zm0,64H56V152h48v48Zm96-64H152a16,16,0,0,0-16,16v48a16,16,0,0,0,16,16h48a16,16,0,0,0,16-16V152A16,16,0,0,0,200,136Zm0,64H152V152h48v48Z"></path></svg>
+    </button>
+    <button type="button" class="view-toggle-btn" data-view="table" aria-label="{{ _('Table view') }}" aria-pressed="false">
+      <svg width="16" height="16" viewBox="0 0 256 256" fill="currentColor"><path d="M224,128a8,8,0,0,1-8,8H40a8,8,0,0,1,0-16H216A8,8,0,0,1,224,128ZM40,72H216a8,8,0,0,0,0-16H40a8,8,0,0,0,0,16ZM216,184H40a8,8,0,0,0,0,16H216a8,8,0,0,0,0-16Z"></path></svg>
+    </button>
+  </div>
 {% endif %}
 {% endblock %}
 
@@ -61,6 +69,15 @@
   {% endif %}
 >
   {% if entries[0] %}
+    <div class="books-grid-header">
+      <button type="button" class="books-grid-header-cell books-grid-header-cover" disabled></button>
+      <button type="button" class="books-grid-header-cell books-grid-header-title" data-sort-asc="abc" data-sort-desc="zyx">{{ _('Title') }}<span class="sort-arrow"></span></button>
+      <button type="button" class="books-grid-header-cell books-grid-header-author" data-sort-asc="authaz" data-sort-desc="authza">{{ _('Author') }}<span class="sort-arrow"></span></button>
+      <span class="books-grid-header-cell books-grid-header-series">{{ _('Series') }}</span>
+      <span class="books-grid-header-cell books-grid-header-rating">{{ _('Rating') }}</span>
+      <span class="books-grid-header-cell books-grid-header-format">{{ _('Format') }}</span>
+      <button type="button" class="books-grid-header-cell books-grid-header-date" data-sort-asc="old" data-sort-desc="new">{{ _('Date Added') }}<span class="sort-arrow"></span></button>
+    </div>
     {% for entry in entries %}
     {% set pct = progress.get(entry.Books.id) if progress is defined and progress else None %}
     <div class="book-cover"
@@ -84,6 +101,12 @@
       {% if pct %}
       <div class="book-progress-track"><div class="book-progress-fill" style="width: {{ pct }}%;"></div></div>
       {% endif %}
+      <div class="book-row-title">{{ entry.Books.title }}</div>
+      <div class="book-row-author">{{ entry.Books.authors | map(attribute='name') | join(', ') }}</div>
+      <div class="book-row-series">{% if entry.Books.series %}{{ entry.Books.series[0].name }} #{{ entry.Books.series_index|formatfloat(2) }}{% endif %}</div>
+      <div class="book-row-rating">{% if entry.Books.rating %}★ {{ (entry.Books.ratings[0].rating / 2)|formatfloat(1) }}{% endif %}</div>
+      <div class="book-row-format">{{ entry.Books.data[0].format if entry.Books.data else '' }}</div>
+      <div class="book-row-date">{% if entry.Books.timestamp %}{{ entry.Books.timestamp|formatdate }}{% endif %}</div>
     </div>
     {% endfor %}
   {% else %}

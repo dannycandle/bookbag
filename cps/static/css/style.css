@@ -1018,6 +1018,181 @@ details[open] .sort-popover {
     overflow: hidden;
 }
 
+/* --- Table/list view toggle --- */
+
+.view-toggle {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    background-color: rgba(255, 255, 255, 0.5);
+    backdrop-filter: blur(5px);
+    border-radius: 9999px;
+    padding: 3px;
+    border: 1px solid rgba(255,255,255 0.9);
+    box-shadow: 0 0 5px -1px rgba(0, 0, 0, 0.15);
+}
+
+.view-toggle-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border: none;
+    border-radius: 9999px;
+    background: transparent;
+    color: rgba(88, 28, 28, 0.55);
+    cursor: pointer;
+    transition: background-color 0.15s, color 0.15s;
+}
+
+.view-toggle-btn:hover {
+    color: #581C1C;
+}
+
+.view-toggle-btn[aria-pressed="true"] {
+    background-color: #581C1C;
+    color: white;
+}
+
+/* Cover size only applies to grid cards, not table rows */
+body:has(.books-grid.view-table) .slider-container {
+    display: none;
+}
+
+/* Per-book table-column text, hidden in grid (card) view */
+.book-row-title, .book-row-author, .book-row-series,
+.book-row-rating, .book-row-format, .book-row-date {
+    display: none;
+}
+
+.books-grid-header {
+    display: none;
+}
+
+/* Full-width Excel-style table on desktop. Title/Author absorb the
+   leftover width (minmax + fr), everything else stays fixed so the
+   table doesn't end up narrow/centered like the admin book table. */
+.books-grid.view-table {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    --table-columns: 44px minmax(160px, 2.2fr) minmax(120px, 1.4fr) minmax(90px, 1fr) 90px 80px 120px;
+    background-color: rgba(255, 255, 255, 0.7);
+    backdrop-filter: blur(10px);
+    border-radius: 20px;
+    padding: 4px 0;
+}
+
+.books-grid.view-table .book-cover:last-of-type {
+    border-bottom: none;
+}
+
+.books-grid.view-table .books-grid-header {
+    display: grid;
+    grid-template-columns: var(--table-columns);
+    align-items: center;
+    gap: 12px;
+    padding: 8px 16px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: rgba(88, 28, 28, 0.55);
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    border-bottom: 1px solid rgba(88, 28, 28, 0.12);
+}
+
+.books-grid-header-cell {
+    background: none;
+    border: none;
+    padding: 0;
+    margin: 0;
+    font: inherit;
+    color: inherit;
+    text-align: left;
+    text-transform: inherit;
+    letter-spacing: inherit;
+    cursor: default;
+}
+
+.books-grid-header-title,
+.books-grid-header-author,
+.books-grid-header-date {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    cursor: pointer;
+}
+
+.books-grid-header-title:hover,
+.books-grid-header-author:hover,
+.books-grid-header-date:hover,
+.books-grid-header-cell.sort-active {
+    color: #581C1C;
+}
+
+.sort-arrow {
+    font-size: 0.7rem;
+}
+
+.books-grid.view-table .book-cover {
+    display: grid;
+    grid-template-columns: var(--table-columns);
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    padding: 8px 16px;
+    text-align: left;
+    border-bottom: 1px solid rgba(88, 28, 28, 0.08);
+}
+
+.books-grid.view-table .book-cover img,
+.books-grid.view-table .book-cover-fallback {
+    width: 32px;
+    aspect-ratio: 2 / 3;
+    border-radius: 4px;
+}
+
+.books-grid.view-table .book-cover-fallback {
+    padding: 2px;
+    gap: 0;
+}
+
+.books-grid.view-table .book-cover-fallback-title,
+.books-grid.view-table .book-cover-fallback-author {
+    display: none;
+}
+
+.books-grid.view-table .book-progress-track {
+    display: none;
+}
+
+.books-grid.view-table .book-row-title,
+.books-grid.view-table .book-row-author,
+.books-grid.view-table .book-row-series,
+.books-grid.view-table .book-row-rating,
+.books-grid.view-table .book-row-format,
+.books-grid.view-table .book-row-date {
+    display: block;
+    font-size: 0.85rem;
+    color: #581C1C;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.books-grid.view-table .book-row-title {
+    font-weight: 600;
+}
+
+.books-grid.view-table .book-row-author,
+.books-grid.view-table .book-row-series,
+.books-grid.view-table .book-row-rating,
+.books-grid.view-table .book-row-format,
+.books-grid.view-table .book-row-date {
+    color: rgba(88, 28, 28, 0.75);
+}
+
 .books-loading {
     display: none;
     justify-content: center;
@@ -4057,6 +4232,41 @@ select.setting-input {
     }
     .books-grid {
         grid-template-columns: repeat(2, 1fr);
+    }
+
+    /* Table view collapses to a simple list: no room for a full column
+       set, so it's just a thumbnail with title/author stacked beside it —
+       the same single preference just renders differently by viewport. */
+    .books-grid.view-table .books-grid-header {
+        display: none;
+    }
+    .books-grid.view-table .book-cover {
+        display: grid;
+        grid-template-columns: 40px 1fr;
+        grid-template-rows: auto auto;
+        column-gap: 10px;
+        row-gap: 2px;
+        padding: 10px 4px;
+    }
+    .books-grid.view-table .book-cover img,
+    .books-grid.view-table .book-cover-fallback {
+        grid-column: 1;
+        grid-row: 1 / span 2;
+        width: 40px;
+    }
+    .books-grid.view-table .book-row-title {
+        grid-column: 2;
+        grid-row: 1;
+    }
+    .books-grid.view-table .book-row-author {
+        grid-column: 2;
+        grid-row: 2;
+    }
+    .books-grid.view-table .book-row-series,
+    .books-grid.view-table .book-row-rating,
+    .books-grid.view-table .book-row-format,
+    .books-grid.view-table .book-row-date {
+        display: none;
     }
 
     /* Search: always visible as a collapsed circular icon in the action bar; tapping it expands to a full bar (books-page.js) */

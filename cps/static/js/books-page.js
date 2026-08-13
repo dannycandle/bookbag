@@ -18,14 +18,54 @@ window.initBooksPage = function() {
     var sortDropdown = document.querySelector('.sort-dropdown');
     var sortPopover = document.querySelector('.sort-popover');
     var filtersToggleBtn = document.getElementById('mobile-filters-toggle');
+    var viewToggle = document.getElementById('books-view-toggle');
     if (!grid || !wrapper || !spinner) return;
 
     var loading = false;
     var currentSort = sortDropdown ? (sortDropdown.dataset.currentSort || 'new') : 'new';
+    // Reassigned below if the sort dropdown exists; kept as a no-op
+    // otherwise so fetchFiltered() can always call it safely.
+    var updateActiveOption = function() {};
 
     function updateFiltersIndicator(active) {
       if (filtersToggleBtn) filtersToggleBtn.classList.toggle('has-active-filters', !!active);
     }
+
+    // --- Grid/Table view toggle ---
+    var VIEW_KEY = 'booksView';
+    function applyView(view) {
+      grid.classList.toggle('view-table', view === 'table');
+      if (viewToggle) {
+        viewToggle.querySelectorAll('.view-toggle-btn').forEach(function(btn) {
+          btn.setAttribute('aria-pressed', btn.dataset.view === view ? 'true' : 'false');
+        });
+      }
+    }
+    applyView(localStorage.getItem(VIEW_KEY) || 'grid');
+
+    if (viewToggle) {
+      viewToggle.addEventListener('click', function(e) {
+        var btn = e.target.closest('.view-toggle-btn');
+        if (!btn) return;
+        localStorage.setItem(VIEW_KEY, btn.dataset.view);
+        applyView(btn.dataset.view);
+      });
+    }
+
+    // Sortable table-view column headers (Title/Author/Date Added) reuse
+    // the exact same currentSort/fetchFiltered/updateActiveOption flow as
+    // the Sort dropdown — delegated on grid since the header row (like
+    // every book row) gets replaced wholesale by fetchFiltered().
+    grid.addEventListener('click', function(e) {
+      var headerBtn = e.target.closest('.books-grid-header-title, .books-grid-header-author, .books-grid-header-date');
+      if (!headerBtn) return;
+      var ascSort = headerBtn.dataset.sortAsc;
+      var descSort = headerBtn.dataset.sortDesc;
+      currentSort = currentSort === ascSort ? descSort : ascSort;
+      if (sortDropdown) sortDropdown.dataset.currentSort = currentSort;
+      updateActiveOption();
+      fetchFiltered();
+    });
 
     // --- Infinite Scroll ---
     function loadMore(callback) {
@@ -148,6 +188,11 @@ window.initBooksPage = function() {
 
             var saved = localStorage.getItem('coverSize');
             if (saved) grid.style.setProperty('--cover-size', saved + 'px');
+
+            // The header row (like every book row) was just replaced by
+            // the innerHTML swap above — re-mark whichever column is
+            // active on the fresh DOM.
+            updateActiveOption();
 
             grid.style.opacity = '1';
             setTimeout(function() { grid.style.transition = ''; }, 150);
@@ -295,7 +340,7 @@ window.initBooksPage = function() {
     // --- Sort Handler ---
     if (sortDropdown && sortPopover) {
       var sortButtonLabel = sortDropdown.querySelector('.sort-button');
-      function updateActiveOption() {
+      updateActiveOption = function() {
         var activeShort = 'Sort';
         var activeArrow = '';
         sortPopover.querySelectorAll('.sort-option').forEach(function(btn) {
@@ -307,7 +352,18 @@ window.initBooksPage = function() {
           }
         });
         if (sortButtonLabel) sortButtonLabel.textContent = (activeArrow ? activeArrow + ' ' : '') + activeShort;
-      }
+
+        // Table-view sortable column headers mirror the same active state —
+        // reusing activeArrow (derived from the matching .sort-option's own
+        // data-dir above) rather than assuming asc=up/desc=down, so the
+        // header arrow always agrees with the Sort dropdown's own label.
+        grid.querySelectorAll('.books-grid-header-cell[data-sort-asc]').forEach(function(cell) {
+          var arrowEl = cell.querySelector('.sort-arrow');
+          var isActive = cell.dataset.sortAsc === currentSort || cell.dataset.sortDesc === currentSort;
+          cell.classList.toggle('sort-active', isActive);
+          if (arrowEl) arrowEl.textContent = isActive ? activeArrow : '';
+        });
+      };
       updateActiveOption();
 
       sortPopover.addEventListener('click', function(e) {
@@ -455,8 +511,10 @@ window.initBooksPage = function() {
     grid.addEventListener('click', function(e) {
       var cover = e.target.closest('.book-cover');
       if (cover) {
-        // On mobile, skip the popover and go straight to the detail page
-        if (window.innerWidth <= 700) {
+        // On mobile, or in table/list view, skip the popover (whose
+        // positioning math is built around a card grid, not table rows)
+        // and go straight to the detail page.
+        if (window.innerWidth <= 700 || grid.classList.contains('view-table')) {
           var detailUrl = cover.dataset.detailUrl;
           if (detailUrl) {
             if (window.navigateAjax) {
