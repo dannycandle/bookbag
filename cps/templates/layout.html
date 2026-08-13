@@ -798,17 +798,28 @@
 
         var outgoing = document.createElement('div');
         outgoing.className = 'nav-slide-pane';
-        outgoing.style.cssText = 'position:absolute; top:0; left:0; width:100%; height:100%; overflow:hidden; background-color:' + outgoingBg + ';';
+        outgoing.style.cssText = 'position:absolute; top:0; left:0; width:100%; height:100%; overflow:hidden; z-index:2; background-color:' + outgoingBg + ';';
         while (wrapper.firstChild) outgoing.appendChild(wrapper.firstChild);
         outgoing.scrollTop = scrollTop;
-        wrapper.appendChild(outgoing);
 
         var incoming = document.createElement('div');
         incoming.className = 'nav-slide-pane';
-        incoming.style.cssText = 'position:absolute; top:0; left:0; width:100%; height:100%; overflow:hidden; transform: translateX(' + enterX + ');';
+        incoming.style.cssText = 'position:absolute; top:0; left:0; width:100%; height:100%; overflow:hidden; z-index:1; transform: translateX(' + enterX + ');';
         var newMainContent = doc.querySelector('.main-content-wrapper');
         if (newMainContent) incoming.innerHTML = newMainContent.innerHTML;
+
+        // Incoming goes into the DOM before outgoing (with an explicit
+        // z-index so outgoing still visually sits on top during the
+        // slide, since the two panes exactly tile the wrapper with no
+        // real overlap anyway). Page markup like #book-popover uses the
+        // same id on every page, so while both panes are briefly live in
+        // the document at once, whichever comes first in DOM order wins
+        // document.getElementById/querySelector lookups — incoming needs
+        // to win those, not the outgoing page that's about to be
+        // discarded, or the new page's init script binds to elements
+        // that are seconds away from being removed.
         wrapper.appendChild(incoming);
+        wrapper.appendChild(outgoing);
 
         runPageScripts(doc, incoming);
         applyPageChrome(doc, url);
