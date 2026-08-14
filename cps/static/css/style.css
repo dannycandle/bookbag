@@ -183,8 +183,8 @@ body {
     z-index: 20;
     display: flex;
     flex-direction: row;
-    background-color: rgba(var(--surface-rgb), 0.7);
-    backdrop-filter: blur(50px);
+    background-color: rgba(var(--surface-rgb), 0.95);
+    backdrop-filter: blur(8px);
     border-radius: 40px;
     overflow: hidden;
     opacity: 0;
