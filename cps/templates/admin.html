@@ -331,7 +331,7 @@
                 <div class="toggle-group">
                     <div class="toggle-wrapper">
                         <label class="toggle-label">
-                        <input class="toggle-boolean config-toggle" type="checkbox" name="config_unicode_filename">
+                        <input class="toggle-boolean config-toggle" type="checkbox" name="config_unicode_filename" {% if config.config_unicode_filename %}checked{% endif %}>
                         <span class="toggle-span"></span>
                     </div>
                     <div class="toggle-info-wrapper">
@@ -439,7 +439,7 @@
                 <div class="toggle-group">
                     <div class="toggle-wrapper">
                         <label class="toggle-label">
-                        <input class="toggle-boolean config-toggle" type="checkbox" name="config_kobo_sync" checked>
+                        <input class="toggle-boolean config-toggle" type="checkbox" name="config_kobo_sync" {% if config.config_kobo_sync %}checked{% endif %}>
                         <span class="toggle-span"></span>
                     </div>
                     <div class="toggle-info-wrapper">
@@ -451,7 +451,7 @@
                     <div class="toggle-group">
                         <div class="toggle-wrapper">
                             <label class="toggle-label">
-                            <input class="toggle-boolean config-toggle" type="checkbox" name="config_kobo_proxy" checked>
+                            <input class="toggle-boolean config-toggle" type="checkbox" name="config_kobo_proxy" {% if config.config_kobo_proxy %}checked{% endif %}>
                             <span class="toggle-span"></span>
                         </div>
                         <div class="toggle-info-wrapper">
@@ -461,7 +461,7 @@
                     </div>
                     <div class="setting-path-row">
                         <span class="setting-path-label">External Port for Kobo Syncing</span>
-                        <input class="setting-input config-field" type="number" name="config_external_port" data-validate="required" min="1" max="65535" placeholder="25">
+                        <input class="setting-input config-field" type="number" name="config_external_port" data-validate="required" min="1" max="65535" placeholder="25" value="{% if config.config_external_port != None %}{{ config.config_external_port }}{% endif %}">
                     </div>
                 </div>
             </div>
@@ -472,7 +472,7 @@
                 <div class="toggle-group">
                     <div class="toggle-wrapper">
                         <label class="toggle-label">
-                        <input class="toggle-boolean config-toggle" type="checkbox" name="config_use_goodreads">
+                        <input class="toggle-boolean config-toggle" type="checkbox" name="config_use_goodreads" {% if config.config_use_goodreads %}checked{% endif %}>
                         <span class="toggle-span"></span>
                     </div>
                     <div class="toggle-info-wrapper">
@@ -514,7 +514,7 @@
                 <div class="toggle-group">
                     <div class="toggle-wrapper">
                         <label class="toggle-label">
-                        <input class="toggle-boolean config-toggle" type="checkbox" name="config_ratelimiter" checked>
+                        <input class="toggle-boolean config-toggle" type="checkbox" name="config_ratelimiter" {% if config.config_ratelimiter %}checked{% endif %}>
                         <span class="toggle-span"></span>
                     </div>
                     <div class="toggle-info-wrapper">
@@ -540,7 +540,7 @@
                     </div>
                     <div class="setting-path-row">
                         <span class="setting-path-label">Options for Limiter Backend</span>
-                        <input class="setting-input config-field" type="text" name="config_limiter_options" placeholder="mail.example.com">
+                        <input class="setting-input config-field" type="text" name="config_limiter_options" value="{% if config.config_limiter_options != None %}{{ config.config_limiter_options }}{% endif %}" placeholder="mail.example.com">
                     </div>
                 </div>
             </div>
@@ -782,7 +782,7 @@
                 <div class="toggle-group">
                     <div class="toggle-wrapper">
                         <label class="toggle-label">
-                        <input class="toggle-boolean config-toggle" type="checkbox" name="config_check_extensions" checked>
+                        <input class="toggle-boolean config-toggle" type="checkbox" name="config_check_extensions" {% if config.config_check_extensions %}checked{% endif %}>
                         <span class="toggle-span"></span>
                     </div>
                     <div class="toggle-info-wrapper">
@@ -876,11 +876,11 @@
                 <div id="ssl-fields" style="display:none;">
                     <div class="setting-path-row">
                         <span class="setting-path-label">SSL Certfile Path</span>
-                        <input class="setting-input config-field" type="text" name="config_certfile" data-validate="path" placeholder="/path/to/SSL/certfile">
+                        <input class="setting-input config-field" type="text" name="config_certfile" data-validate="path" value="{% if config.config_certfile != None %}{{ config.config_certfile }}{% endif %}" placeholder="/path/to/SSL/certfile">
                     </div>
                     <div class="setting-path-row">
                         <span class="setting-path-label">SSL Keyfile Path</span>
-                        <input class="setting-input config-field" type="text" name="config_keyfile" data-validate="path" placeholder="/path/to/SSL/keyfile">
+                        <input class="setting-input config-field" type="text" name="config_keyfile" data-validate="path" value="{% if config.config_keyfile != None %}{{ config.config_keyfile }}{% endif %}" placeholder="/path/to/SSL/keyfile">
                     </div>
                 </div>
                 <div class="setting-path-row">
@@ -914,11 +914,11 @@
                 </div>
                 <div class="setting-path-row">
                     <span class="setting-path-label">Path to Kepubify E-Book Converter</span>
-                    <input class="setting-input config-field" type="text" name="config_kepubifypath" placeholder="/usr/bin/kepubify">
+                    <input class="setting-input config-field" type="text" name="config_kepubifypath" value="{% if config.config_kepubifypath != None %}{{ config.config_kepubifypath }}{% endif %}" placeholder="/usr/bin/kepubify">
                 </div>
                 <div class="setting-path-row">
                     <span class="setting-path-label">Location of unrar binary</span>
-                    <input class="setting-input config-field" type="text" name="config_rarfile_location" placeholder="/usr/bin/unrar">
+                    <input class="setting-input config-field" type="text" name="config_rarfile_location" value="{% if config.config_rarfile_location != None %}{{ config.config_rarfile_location }}{% endif %}" placeholder="/usr/bin/unrar">
                 </div>
             </div>
 
@@ -936,7 +936,7 @@
                 </div>
                 <div class="setting-path-row">
                     <span class="setting-path-label">Log File Location</span>
-                    <input class="setting-input config-field" type="text" name="config_logfile" placeholder="/path/to/logfile">
+                    <input class="setting-input config-field" type="text" name="config_logfile" value="{% if config.config_logfile != None %}{{ config.config_logfile }}{% endif %}" placeholder="/path/to/logfile">
                 </div>
                 <div class="toggle-group">
                     <div class="toggle-wrapper">
@@ -952,7 +952,7 @@
                 </div>
                 <div class="setting-path-row">
                     <span class="setting-path-label">Access Log File Location</span>
-                    <input class="setting-input config-field" type="text" name="config_access_logfile" placeholder="/path/to/access.log">
+                    <input class="setting-input config-field" type="text" name="config_access_logfile" value="{% if config.config_access_logfile != None %}{{ config.config_access_logfile }}{% endif %}" placeholder="/path/to/access.log">
                 </div>
                 <div class="setting-path-row">
                     <span class="setting-path-label">Access Log Format</span>
