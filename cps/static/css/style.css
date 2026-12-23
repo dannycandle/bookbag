@@ -1776,6 +1776,19 @@ body.discover .app-wrapper {
     margin: 0;
 }
 
+.discover-see-all {
+    font-size: 0.85rem;
+    font-weight: 500;
+    color: rgba(255, 255, 255, 0.7);
+    text-decoration: none;
+    white-space: nowrap;
+}
+
+.discover-see-all:hover {
+    color: white;
+    text-decoration: underline;
+}
+
 .discover-row-featured {
     background-color: #7A3350;
     border-radius: 24px;

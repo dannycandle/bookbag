@@ -132,14 +132,14 @@
       <!-- Authors -->
       <div class="book-edit-group form-group" id="author_div">
         <label class="book-edit-label" for="authors">{{_('Author')}}</label>
-        <input type="text" class="book-edit-field book-edit-author-input typeahead" autocomplete="off" name="authors" id="authors" value="{{' & '.join(authors)}}" placeholder="{{_('Author')}}">
+        <input type="text" class="book-edit-field book-edit-author-input" autocomplete="off" name="authors" id="authors" value="{{' & '.join(authors)}}" placeholder="{{_('Author')}}">
       </div>
 
       <!-- Series + Index -->
       <div class="book-edit-inline">
         <div class="book-edit-group form-group">
           <label class="book-edit-label" for="series">{{_('Series')}}</label>
-          <input type="text" class="book-edit-field typeahead" autocomplete="off" name="series" id="series" value="{% if book.series %}{{book.series[0].name}}{% endif %}">
+          <input type="text" class="book-edit-field" autocomplete="off" name="series" id="series" value="{% if book.series %}{{book.series[0].name}}{% endif %}">
         </div>
         <div class="book-edit-group book-edit-group-narrow">
           <label class="book-edit-label" for="series_index">{{_('Series ID')}}</label>
@@ -162,14 +162,14 @@
       <!-- Tags -->
       <div class="book-edit-group form-group">
         <label class="book-edit-label" for="tags">{{_('Tags')}}</label>
-        <input type="text" class="book-edit-field typeahead" autocomplete="off" name="tags" id="tags" value="{% for tag in book.tags %}{{tag.name.strip()}}{% if not loop.last %}, {% endif %}{% endfor %}">
+        <input type="text" class="book-edit-field" autocomplete="off" name="tags" id="tags" value="{% for tag in book.tags %}{{tag.name.strip()}}{% if not loop.last %}, {% endif %}{% endfor %}">
       </div>
 
       <!-- Publisher + Published Date -->
       <div class="book-edit-inline">
         <div class="book-edit-group form-group">
           <label class="book-edit-label" for="publisher">{{_('Publisher')}}</label>
-          <input type="text" class="book-edit-field typeahead" autocomplete="off" name="publisher" id="publisher" value="{% if book.publishers|length > 0 %}{{book.publishers[0].name}}{% endif %}">
+          <input type="text" class="book-edit-field" autocomplete="off" name="publisher" id="publisher" value="{% if book.publishers|length > 0 %}{{book.publishers[0].name}}{% endif %}">
         </div>
         <div class="book-edit-group">
           <label class="book-edit-label" for="pubdate">{{_('Published Date')}}</label>

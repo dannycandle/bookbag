@@ -31,13 +31,10 @@ def main():
     app = create_app()
 
     from .web import web
-    from .basic import basic
     from .opds import opds
     from .admin import admi
     from .gdrive import gdrive
     from .editbooks import editbook
-    from .about import about
-    from .search import search
     from .search_metadata import meta
     from .shelf import shelf
     from .tasks_status import tasks
@@ -63,14 +60,11 @@ def main():
     from . import web_server
     init_errorhandler()
 
-    app.register_blueprint(search)
     app.register_blueprint(tasks)
     app.register_blueprint(web)
-    app.register_blueprint(basic)
     app.register_blueprint(opds)
     limiter.limit("3/minute", key_func=request_username)(opds)
     app.register_blueprint(jinjia)
-    app.register_blueprint(about)
     app.register_blueprint(shelf)
     app.register_blueprint(admi)
     app.register_blueprint(remotelogin)

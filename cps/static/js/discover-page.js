@@ -6,11 +6,11 @@ window.initDiscoverPage = function() {
   }
 
   // --- Book popover ---
-  // Adapted from author.html's inline popover script. The one deliberate
+  // Adapted from books-page.js's inline popover script. The one deliberate
   // change: click delegation is bound to the whole .discover-page root
   // rather than a single grid element, since Discover has many row
-  // containers (author.html/books-page.js only ever have one grid, so their
-  // single-element querySelector('.books-grid') binding works for them but
+  // containers (books-page.js only ever has one grid, so its
+  // single-element querySelector('.books-grid') binding works there but
   // would silently break every row after the first here).
   var popoverCleanup = null;
   (function() {

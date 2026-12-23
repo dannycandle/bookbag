@@ -523,23 +523,6 @@ $(function() {
             }
         });
     });
-    $("#metadata_backup").click(function() {
-        $("#DialogHeader").addClass("hidden");
-        $("#DialogFinished").addClass("hidden");
-        $("#DialogContent").html("");
-        $("#spinner2").show();
-        $.ajax({
-            method: "post",
-            contentType: "application/json; charset=utf-8",
-            dataType: "json",
-            url: getPath() + "/metadata_backup",
-            success: function success(data) {
-                $("#spinner2").hide();
-                $("#DialogContent").html(data.text);
-                $("#DialogFinished").removeClass("hidden");
-            }
-        });
-    });
     $("#perform_update").click(function() {
         $("#DialogHeader").removeClass("hidden");
         $("#spinner2").show();
@@ -621,32 +604,6 @@ $(function() {
                 $("#kobo_full_sync").hide();
             }
         );
-    });
-
-    $("#toggle_order_shelf").click(function() {
-        $("#toggle_order_shelf").toggleClass("dummy");
-        $("#new").toggleClass("disabled");
-        $("#old").toggleClass("disabled");
-        $("#asc").toggleClass("disabled");
-        $("#desc").toggleClass("disabled");
-        $("#auth_az").toggleClass("disabled");
-        $("#auth_za").toggleClass("disabled");
-        $("#pub_new").toggleClass("disabled");
-        $("#pub_old").toggleClass("disabled");
-        $("#shelf_new").toggleClass("disabled");
-        $("#shelf_old").toggleClass("disabled");
-        var alternative_text = $("#toggle_order_shelf").data('alt-text');
-        var status = $("#toggle_order_shelf").hasClass("dummy") ? "on" : "off";
-        $("#toggle_order_shelf").data('alt-text', $("#toggle_order_shelf").html());
-        $("#toggle_order_shelf").html(alternative_text);
-
-        $.ajax({
-            method:"post",
-            contentType: "application/json; charset=utf-8",
-            dataType: "json",
-            url: getPath() + "/ajax/view",
-            data: "{\"shelf\": {\"man\": \"" + status + "\"}}",
-        });
     });
 
     $("#btndeluser").click(function() {
@@ -827,24 +784,6 @@ $(function() {
 
     $(window).resize(function() {
         $(".discover .row").isotope("layout");
-    });
-
-    $("#import_ldap_users").click(function() {
-        $("#DialogHeader").addClass("hidden");
-        $("#DialogFinished").addClass("hidden");
-        $("#DialogContent").html("");
-        $("#spinner2").show();
-        $.ajax({
-            method:"post",
-            contentType: "application/json; charset=utf-8",
-            dataType: "json",
-            url: getPath() + "/import_ldap_users",
-            success: function success(data) {
-                $("#spinner2").hide();
-                $("#DialogContent").html(data.text);
-                $("#DialogFinished").removeClass("hidden");
-            }
-        });
     });
 
     $(".author-expand").click(function() {

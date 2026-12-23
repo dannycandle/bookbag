@@ -1289,14 +1289,6 @@ def json_serial(obj):
     raise TypeError("Type %s not serializable" % type(obj))
 
 
-def tags_filters():
-    negtags_list = current_user.list_denied_tags()
-    postags_list = current_user.list_allowed_tags()
-    neg_content_tags_filter = false() if negtags_list == [''] else db.Tags.name.in_(negtags_list)
-    pos_content_tags_filter = true() if postags_list == [''] else db.Tags.name.in_(postags_list)
-    return and_(pos_content_tags_filter, ~neg_content_tags_filter)
-
-
 # checks if domain is in database (including wildcards)
 # example SELECT * FROM @TABLE WHERE 'abcdefg' LIKE Name;
 # from https://code.luasoftware.com/tutorials/flask/execute-raw-sql-in-flask-sqlalchemy/

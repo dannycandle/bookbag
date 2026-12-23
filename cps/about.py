@@ -26,15 +26,7 @@ import sqlite3
 from importlib.metadata import metadata
 from collections import OrderedDict
 
-import flask
-from flask_babel import gettext as _
-
-from . import db, calibre_db, converter, uploader, constants, dep_check
-from .render_template import render_title_template
-from .usermanagement import user_login_required
-
-
-about = flask.Blueprint('about', __name__)
+from . import converter, uploader, constants, dep_check
 
 modules = dict()
 req = dep_check.load_dependencies(False)
@@ -72,14 +64,3 @@ def collect_stats():
     _VERSIONS['Kepubify'] = converter.get_kepubify_version()
     _VERSIONS.update(sorted_modules)
     return _VERSIONS
-
-
-@about.route("/stats")
-@user_login_required
-def stats():
-    counter = calibre_db.session.query(db.Books).count()
-    authors = calibre_db.session.query(db.Authors).count()
-    categories = calibre_db.session.query(db.Tags).count()
-    series = calibre_db.session.query(db.Series).count()
-    return render_title_template('stats.html', bookcounter=counter, authorcounter=authors, versions=collect_stats(),
-                                 categorycounter=categories, seriecounter=series, title=_("Statistics"), page="stat")

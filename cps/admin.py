@@ -178,17 +178,6 @@ def shutdown():
     return json.dumps(show_text), 400
 
 
-@admi.route("/metadata_backup", methods=["POST"])
-@user_login_required
-@admin_required
-def queue_metadata_backup():
-    show_text = {}
-    log.warning("Queuing all books for metadata backup")
-    helper.set_all_metadata_dirty()
-    show_text['text'] = _('Success! Books queued for Metadata Backup, please check Tasks for result')
-    return json.dumps(show_text)
-
-
 # method is available without login and not protected by CSRF to make it easy reachable, is per default switched off
 # needed for docker applications, as changes on metadata.db from host are not visible to application
 @admi.route("/reconnect", methods=['GET'])
@@ -267,16 +256,6 @@ def db_configuration():
     return _db_configuration_result()
 
 
-@admi.route("/admin/config", methods=["GET"])
-@user_login_required
-@admin_required
-def configuration():
-    return render_title_template("config_edit.html",
-                                 provider=oauthblueprints,
-                                 feature_support=feature_support,
-                                 title=_("Basic Configuration"), page="config")
-
-
 @admi.route("/admin/ajaxconfig", methods=["POST"])
 @user_login_required
 @admin_required
@@ -284,126 +263,11 @@ def ajax_config():
     return _configuration_update_helper()
 
 
-@admi.route("/admin/ajaxdbconfig", methods=["POST"])
-@user_login_required
-@admin_required
-def ajax_db_config():
-    return _db_configuration_update_helper()
-
-
 @admi.route("/admin/alive", methods=["GET"])
 @user_login_required
 @admin_required
 def calibreweb_alive():
     return "", 200
-
-
-@admi.route("/admin/viewconfig")
-@user_login_required
-@admin_required
-def view_configuration():
-    read_column = calibre_db.session.query(db.CustomColumns) \
-        .filter(and_(db.CustomColumns.datatype == 'bool', db.CustomColumns.mark_for_delete == 0)).all()
-    restrict_columns = calibre_db.session.query(db.CustomColumns) \
-        .filter(and_(db.CustomColumns.datatype == 'text', db.CustomColumns.mark_for_delete == 0)).all()
-    languages = calibre_db.speaking_language()
-    translations = get_available_locale()
-    return render_title_template("config_view_edit.html", conf=config, readColumns=read_column,
-                                 restrictColumns=restrict_columns,
-                                 languages=languages,
-                                 translations=translations,
-                                 title=_("UI Configuration"), page="uiconfig")
-
-
-@admi.route("/admin/usertable")
-@user_login_required
-@admin_required
-def edit_user_table():
-    visibility = current_user.view_settings.get('useredit', {})
-    languages = calibre_db.speaking_language()
-    translations = get_available_locale()
-    all_user = ub.session.query(ub.User)
-    tags = calibre_db.session.query(db.Tags) \
-        .join(db.books_tags_link) \
-        .join(db.Books) \
-        .filter(calibre_db.common_filters()) \
-        .group_by(text('books_tags_link.tag')) \
-        .order_by(db.Tags.name).all()
-    if config.config_restricted_column:
-        try:
-            custom_values = calibre_db.session.query(db.cc_classes[config.config_restricted_column]).all()
-        except (KeyError, AttributeError, IndexError):
-            custom_values = []
-            log.error("Custom Column No.{} does not exist in calibre database".format(
-                config.config_restricted_column))
-            flash(_("Custom Column No.%(column)d does not exist in calibre database",
-                    column=config.config_restricted_column),
-                  category="error")
-    else:
-        custom_values = []
-    if not config.config_anonbrowse:
-        all_user = all_user.filter(ub.User.role.op('&')(constants.ROLE_ANONYMOUS) != constants.ROLE_ANONYMOUS)
-    kobo_support = feature_support['kobo'] and config.config_kobo_sync
-    return render_title_template("user_table.html",
-                                 users=all_user.all(),
-                                 tags=tags,
-                                 custom_values=custom_values,
-                                 translations=translations,
-                                 languages=languages,
-                                 visiblility=visibility,
-                                 all_roles=constants.ALL_ROLES,
-                                 kobo_support=kobo_support,
-                                 sidebar_settings=constants.sidebar_settings,
-                                 title=_("Edit Users"),
-                                 page="usertable")
-
-
-@admi.route("/ajax/listusers")
-@user_login_required
-@admin_required
-def list_users():
-    off = int(request.args.get("offset") or 0)
-    limit = int(request.args.get("limit") or 10)
-    search = request.args.get("search")
-    sort = request.args.get("sort", "id")
-    state = None
-    if sort == "state":
-        state = json.loads(request.args.get("state", "[]"))
-    else:
-        if sort not in ub.User.__table__.columns.keys():
-            sort = "id"
-    order = request.args.get("order", "").lower()
-
-    if sort != "state" and order:
-        order = text(sort + " " + order)
-    elif not state:
-        order = ub.User.id.asc()
-
-    all_user = ub.session.query(ub.User)
-    if not config.config_anonbrowse:
-        all_user = all_user.filter(ub.User.role.op('&')(constants.ROLE_ANONYMOUS) != constants.ROLE_ANONYMOUS)
-
-    total_count = filtered_count = all_user.count()
-
-    if search:
-        all_user = all_user.filter(or_(func.lower(ub.User.name).ilike("%" + search + "%"),
-                                       func.lower(ub.User.kindle_mail).ilike("%" + search + "%"),
-                                       func.lower(ub.User.email).ilike("%" + search + "%")))
-    if state:
-        users = calibre_db.get_checkbox_sorted(all_user.all(), state, off, limit, request.args.get("order", "").lower())
-    else:
-        users = all_user.order_by(order).offset(off).limit(limit).all()
-    if search:
-        filtered_count = len(users)
-
-    for user in users:
-        if user.default_language == "all":
-            user.default = _("All")
-        else:
-            user.default = get_user_locale_language(user.default_language)
-
-    table_entries = {'totalNotFiltered': total_count, 'total': filtered_count, "rows": users}
-    return make_response(json.dumps(table_entries, cls=db.AlchemyEncoder))
 
 
 @admi.route("/ajax/deleteuser", methods=['POST'])
@@ -440,152 +304,6 @@ def delete_user():
     return make_response(jsonify(success))
 
 
-@admi.route("/ajax/getlocale")
-@user_login_required
-@admin_required
-def table_get_locale():
-    locale = get_available_locale()
-    ret = list()
-    current_locale = get_locale()
-    for loc in locale:
-        ret.append({'value': str(loc), 'text': loc.get_language_name(current_locale)})
-    return json.dumps(sorted(ret, key=lambda x: x['text']))
-
-
-@admi.route("/ajax/getdefaultlanguage")
-@user_login_required
-@admin_required
-def table_get_default_lang():
-    languages = calibre_db.speaking_language()
-    ret = list()
-    ret.append({'value': 'all', 'text': _('Show All')})
-    for lang in languages:
-        ret.append({'value': lang.lang_code, 'text': lang.name})
-    return json.dumps(sorted(ret, key=lambda x: x['text']))
-
-
-@admi.route("/ajax/editlistusers/<param>", methods=['POST'])
-@user_login_required
-@admin_required
-def edit_list_user(param):
-    vals = request.form.to_dict(flat=False)
-    all_user = ub.session.query(ub.User)
-    if not config.config_anonbrowse:
-        all_user = all_user.filter(ub.User.role.op('&')(constants.ROLE_ANONYMOUS) != constants.ROLE_ANONYMOUS)
-    # only one user is posted
-    if "pk" in vals:
-        users = [all_user.filter(ub.User.id == vals['pk'][0]).one_or_none()]
-    else:
-        if "pk[]" in vals:
-            users = all_user.filter(ub.User.id.in_(vals['pk[]'])).all()
-        else:
-            return _("Malformed request"), 400
-    if 'field_index' in vals:
-        vals['field_index'] = vals['field_index'][0]
-    if 'value' in vals:
-        vals['value'] = vals['value'][0]
-    elif not ('value[]' in vals):
-        return _("Malformed request"), 400
-    for user in users:
-        try:
-            if param in ['denied_tags', 'allowed_tags', 'allowed_column_value', 'denied_column_value']:
-                if 'value[]' in vals:
-                    setattr(user, param, prepare_tags(user, vals['action'][0], param, vals['value[]']))
-                else:
-                    setattr(user, param, strip_whitespaces(vals['value']))
-            else:
-                vals['value'] = strip_whitespaces(vals['value'])
-                if param == 'name':
-                    if user.name == "Guest":
-                        raise Exception(_("Guest Name can't be changed"))
-                    user.name = check_username(vals['value'])
-                elif param == 'email':
-                    user.email = check_email(vals['value'])
-                elif param == 'kobo_only_shelves_sync':
-                    user.kobo_only_shelves_sync = int(vals['value'] == 'true')
-                elif param == 'kindle_mail':
-                    user.kindle_mail = valid_email(vals['value']) if vals['value'] else ""
-                elif param.endswith('role'):
-                    value = int(vals['field_index'])
-                    if user.name == "Guest" and value in \
-                      [constants.ROLE_ADMIN, constants.ROLE_PASSWD, constants.ROLE_EDIT_SHELFS]:
-                        raise Exception(_("Guest can't have this role"))
-                    # check for valid value, last on checks for power of 2 value
-                    if value > 0 and value <= constants.ROLE_VIEWER and (value & value - 1 == 0 or value == 1):
-                        if vals['value'] == 'true':
-                            user.role |= value
-                        elif vals['value'] == 'false':
-                            if value == constants.ROLE_ADMIN:
-                                if not ub.session.query(ub.User). \
-                                    filter(ub.User.role.op('&')(constants.ROLE_ADMIN) == constants.ROLE_ADMIN,
-                                           ub.User.id != user.id).count():
-                                    return make_response(
-                                        jsonify([{'type': "danger",
-                                                     'message': _("No admin user remaining, can't remove admin role",
-                                                                  nick=user.name)}]))
-                            user.role &= ~value
-                        else:
-                            raise Exception(_("Value has to be true or false"))
-                    else:
-                        raise Exception(_("Invalid role"))
-                elif param.startswith('sidebar'):
-                    value = int(vals['field_index'])
-                    if user.name == "Guest" and value == constants.SIDEBAR_READ_AND_UNREAD:
-                        raise Exception(_("Guest can't have this view"))
-                    # check for valid value, last on checks for power of 2 value
-                    if value > 0 and value <= constants.SIDEBAR_LIST and (value & value - 1 == 0 or value == 1):
-                        if vals['value'] == 'true':
-                            user.sidebar_view |= value
-                        elif vals['value'] == 'false':
-                            user.sidebar_view &= ~value
-                        else:
-                            raise Exception(_("Value has to be true or false"))
-                    else:
-                        raise Exception(_("Invalid view"))
-                elif param == 'locale':
-                    if user.name == "Guest":
-                        raise Exception(_("Guest's Locale is determined automatically and can't be set"))
-                    if vals['value'] in get_available_translations():
-                        user.locale = vals['value']
-                    else:
-                        raise Exception(_("No Valid Locale Given"))
-                elif param == 'default_language':
-                    languages = calibre_db.session.query(db.Languages) \
-                        .join(db.books_languages_link) \
-                        .join(db.Books) \
-                        .filter(calibre_db.common_filters()) \
-                        .group_by(text('books_languages_link.lang_code')).all()
-                    lang_codes = [lang.lang_code for lang in languages] + ["all"]
-                    if vals['value'] in lang_codes:
-                        user.default_language = vals['value']
-                    else:
-                        raise Exception(_("No Valid Book Language Given"))
-                else:
-                    return _("Parameter not found"), 400
-        except Exception as ex:
-            log.error_or_exception(ex)
-            return str(ex), 400
-    ub.session_commit()
-    return ""
-
-
-@admi.route("/ajax/user_table_settings", methods=['POST'])
-@user_login_required
-@admin_required
-def update_table_settings():
-    current_user.view_settings['useredit'] = json.loads(request.data)
-    try:
-        try:
-            flag_modified(current_user, "view_settings")
-        except AttributeError:
-            pass
-        ub.session.commit()
-    except (InvalidRequestError, OperationalError):
-        log.error("Invalid request received: {}".format(request))
-        return "Invalid request", 400
-    return ""
-
-
 @admi.route("/admin/viewconfig", methods=["POST"])
 @user_login_required
 @admin_required
@@ -598,15 +316,11 @@ def update_view_configuration():
         calibre_db.create_functions(config)
 
     if not check_valid_read_column(to_save.get("config_read_column", "0")):
-        flash(_("Invalid Read Column"), category="error")
-        log.debug("Invalid Read column")
-        return view_configuration()
+        return _configuration_result(_("Invalid Read Column"))
     _config_int(to_save, "config_read_column")
 
     if not check_valid_restricted_column(to_save.get("config_restricted_column", "0")):
-        flash(_("Invalid Restricted Column"), category="error")
-        log.debug("Invalid Restricted Column")
-        return view_configuration()
+        return _configuration_result(_("Invalid Restricted Column"))
     _config_int(to_save, "config_restricted_column")
 
     _config_int(to_save, "config_theme")
@@ -624,11 +338,10 @@ def update_view_configuration():
         config.config_default_show |= constants.DETAIL_RANDOM
 
     config.save()
-    flash(_("Calibre-Web configuration updated"), category="success")
     log.debug("Calibre-Web configuration updated")
     before_request()
 
-    return view_configuration()
+    return _configuration_result()
 
 
 @admi.route("/ajax/loaddialogtexts/<element_id>", methods=['POST'])
@@ -673,283 +386,6 @@ def load_dialogtexts(element_id):
     return json.dumps(texts)
 
 
-@admi.route("/ajax/editdomain/<int:allow>", methods=['POST'])
-@user_login_required
-@admin_required
-def edit_domain(allow):
-    # POST /post
-    # name:  'username',  //name of field (column in db)
-    # pk:    1            //primary key (record id)
-    # value: 'superuser!' //new value
-    vals = request.form.to_dict()
-    answer = ub.session.query(ub.Registration).filter(ub.Registration.id == vals['pk']).first()
-    answer.domain = vals['value'].replace('*', '%').replace('?', '_').lower()
-    return ub.session_commit("Registering Domains edited {}".format(answer.domain))
-
-
-@admi.route("/ajax/adddomain/<int:allow>", methods=['POST'])
-@user_login_required
-@admin_required
-def add_domain(allow):
-    domain_name = request.form.to_dict()['domainname'].replace('*', '%').replace('?', '_').lower()
-    check = ub.session.query(ub.Registration).filter(ub.Registration.domain == domain_name) \
-        .filter(ub.Registration.allow == allow).first()
-    if not check:
-        new_domain = ub.Registration(domain=domain_name, allow=allow)
-        ub.session.add(new_domain)
-        ub.session_commit("Registering Domains added {}".format(domain_name))
-    return ""
-
-
-@admi.route("/ajax/deletedomain", methods=['POST'])
-@user_login_required
-@admin_required
-def delete_domain():
-    try:
-        domain_id = request.form.to_dict()['domainid'].replace('*', '%').replace('?', '_').lower()
-        ub.session.query(ub.Registration).filter(ub.Registration.id == domain_id).delete()
-        ub.session_commit("Registering Domains deleted {}".format(domain_id))
-        # If last domain was deleted, add all domains by default
-        if not ub.session.query(ub.Registration).filter(ub.Registration.allow == 1).count():
-            new_domain = ub.Registration(domain="%.%", allow=1)
-            ub.session.add(new_domain)
-            ub.session_commit("Last Registering Domain deleted, added *.* as default")
-    except KeyError:
-        pass
-    return ""
-
-
-@admi.route("/ajax/domainlist/<int:allow>")
-@user_login_required
-@admin_required
-def list_domain(allow):
-    answer = ub.session.query(ub.Registration).filter(ub.Registration.allow == allow).all()
-    json_dumps = json.dumps([{"domain": r.domain.replace('%', '*').replace('_', '?'), "id": r.id} for r in answer])
-    js = json.dumps(json_dumps.replace('"', "'")).strip('"')
-    response = make_response(js.replace("'", '"'))
-    response.headers["Content-Type"] = "application/json; charset=utf-8"
-    return response
-
-
-@admi.route("/ajax/editrestriction/<int:res_type>", defaults={"user_id": 0}, methods=['POST'])
-@admi.route("/ajax/editrestriction/<int:res_type>/<int:user_id>", methods=['POST'])
-@user_login_required
-@admin_required
-def edit_restriction(res_type, user_id):
-    element = request.form.to_dict()
-    if element['id'].startswith('a'):
-        if res_type == 0:  # Tags as template
-            elementlist = config.list_allowed_tags()
-            elementlist[int(element['id'][1:])] = element['Element']
-            config.config_allowed_tags = ','.join(elementlist)
-            config.save()
-        if res_type == 1:  # CustomC
-            elementlist = config.list_allowed_column_values()
-            elementlist[int(element['id'][1:])] = element['Element']
-            config.config_allowed_column_value = ','.join(elementlist)
-            config.save()
-        if res_type == 2:  # Tags per user
-            if isinstance(user_id, int):
-                usr = ub.session.query(ub.User).filter(ub.User.id == int(user_id)).first()
-            else:
-                usr = current_user
-            elementlist = usr.list_allowed_tags()
-            elementlist[int(element['id'][1:])] = element['Element']
-            usr.allowed_tags = ','.join(elementlist)
-            ub.session_commit("Changed allowed tags of user {} to {}".format(usr.name, usr.allowed_tags))
-        if res_type == 3:  # CColumn per user
-            if isinstance(user_id, int):
-                usr = ub.session.query(ub.User).filter(ub.User.id == int(user_id)).first()
-            else:
-                usr = current_user
-            elementlist = usr.list_allowed_column_values()
-            elementlist[int(element['id'][1:])] = element['Element']
-            usr.allowed_column_value = ','.join(elementlist)
-            ub.session_commit("Changed allowed columns of user {} to {}".format(usr.name, usr.allowed_column_value))
-    if element['id'].startswith('d'):
-        if res_type == 0:  # Tags as template
-            elementlist = config.list_denied_tags()
-            elementlist[int(element['id'][1:])] = element['Element']
-            config.config_denied_tags = ','.join(elementlist)
-            config.save()
-        if res_type == 1:  # CustomC
-            elementlist = config.list_denied_column_values()
-            elementlist[int(element['id'][1:])] = element['Element']
-            config.config_denied_column_value = ','.join(elementlist)
-            config.save()
-        if res_type == 2:  # Tags per user
-            if isinstance(user_id, int):
-                usr = ub.session.query(ub.User).filter(ub.User.id == int(user_id)).first()
-            else:
-                usr = current_user
-            elementlist = usr.list_denied_tags()
-            elementlist[int(element['id'][1:])] = element['Element']
-            usr.denied_tags = ','.join(elementlist)
-            ub.session_commit("Changed denied tags of user {} to {}".format(usr.name, usr.denied_tags))
-        if res_type == 3:  # CColumn per user
-            if isinstance(user_id, int):
-                usr = ub.session.query(ub.User).filter(ub.User.id == int(user_id)).first()
-            else:
-                usr = current_user
-            elementlist = usr.list_denied_column_values()
-            elementlist[int(element['id'][1:])] = element['Element']
-            usr.denied_column_value = ','.join(elementlist)
-            ub.session_commit("Changed denied columns of user {} to {}".format(usr.name, usr.denied_column_value))
-    return ""
-
-
-@admi.route("/ajax/addrestriction/<int:res_type>", methods=['POST'])
-@user_login_required
-@admin_required
-def add_user_0_restriction(res_type):
-    return add_restriction(res_type, 0)
-
-
-@admi.route("/ajax/addrestriction/<int:res_type>/<int:user_id>", methods=['POST'])
-@user_login_required
-@admin_required
-def add_restriction(res_type, user_id):
-    element = request.form.to_dict()
-    if res_type == 0:  # Tags as template
-        if 'submit_allow' in element:
-            config.config_allowed_tags = restriction_addition(element, config.list_allowed_tags)
-            config.save()
-        elif 'submit_deny' in element:
-            config.config_denied_tags = restriction_addition(element, config.list_denied_tags)
-            config.save()
-    if res_type == 1:  # CCustom as template
-        if 'submit_allow' in element:
-            config.config_allowed_column_value = restriction_addition(element, config.list_denied_column_values)
-            config.save()
-        elif 'submit_deny' in element:
-            config.config_denied_column_value = restriction_addition(element, config.list_allowed_column_values)
-            config.save()
-    if res_type == 2:  # Tags per user
-        if isinstance(user_id, int):
-            usr = ub.session.query(ub.User).filter(ub.User.id == int(user_id)).first()
-        else:
-            usr = current_user
-        if 'submit_allow' in element:
-            usr.allowed_tags = restriction_addition(element, usr.list_allowed_tags)
-            ub.session_commit("Changed allowed tags of user {} to {}".format(usr.name, usr.list_allowed_tags()))
-        elif 'submit_deny' in element:
-            usr.denied_tags = restriction_addition(element, usr.list_denied_tags)
-            ub.session_commit("Changed denied tags of user {} to {}".format(usr.name, usr.list_denied_tags()))
-    if res_type == 3:  # CustomC per user
-        if isinstance(user_id, int):
-            usr = ub.session.query(ub.User).filter(ub.User.id == int(user_id)).first()
-        else:
-            usr = current_user
-        if 'submit_allow' in element:
-            usr.allowed_column_value = restriction_addition(element, usr.list_allowed_column_values)
-            ub.session_commit("Changed allowed columns of user {} to {}".format(usr.name,
-                                                                                usr.list_allowed_column_values()))
-        elif 'submit_deny' in element:
-            usr.denied_column_value = restriction_addition(element, usr.list_denied_column_values)
-            ub.session_commit("Changed denied columns of user {} to {}".format(usr.name,
-                                                                               usr.list_denied_column_values()))
-    return ""
-
-
-@admi.route("/ajax/deleterestriction/<int:res_type>", methods=['POST'])
-@user_login_required
-@admin_required
-def delete_user_0_restriction(res_type):
-    return delete_restriction(res_type, 0)
-
-
-@admi.route("/ajax/deleterestriction/<int:res_type>/<int:user_id>", methods=['POST'])
-@user_login_required
-@admin_required
-def delete_restriction(res_type, user_id):
-    element = request.form.to_dict()
-    if res_type == 0:  # Tags as template
-        if element['id'].startswith('a'):
-            config.config_allowed_tags = restriction_deletion(element, config.list_allowed_tags)
-            config.save()
-        elif element['id'].startswith('d'):
-            config.config_denied_tags = restriction_deletion(element, config.list_denied_tags)
-            config.save()
-    elif res_type == 1:  # CustomC as template
-        if element['id'].startswith('a'):
-            config.config_allowed_column_value = restriction_deletion(element, config.list_allowed_column_values)
-            config.save()
-        elif element['id'].startswith('d'):
-            config.config_denied_column_value = restriction_deletion(element, config.list_denied_column_values)
-            config.save()
-    elif res_type == 2:  # Tags per user
-        if isinstance(user_id, int):
-            usr = ub.session.query(ub.User).filter(ub.User.id == int(user_id)).first()
-        else:
-            usr = current_user
-        if element['id'].startswith('a'):
-            usr.allowed_tags = restriction_deletion(element, usr.list_allowed_tags)
-            ub.session_commit("Deleted allowed tags of user {}: {}".format(usr.name, element['Element']))
-        elif element['id'].startswith('d'):
-            usr.denied_tags = restriction_deletion(element, usr.list_denied_tags)
-            ub.session_commit("Deleted denied tag of user {}: {}".format(usr.name, element['Element']))
-    elif res_type == 3:  # Columns per user
-        if isinstance(user_id, int):
-            usr = ub.session.query(ub.User).filter(ub.User.id == int(user_id)).first()
-        else:
-            usr = current_user
-        if element['id'].startswith('a'):
-            usr.allowed_column_value = restriction_deletion(element, usr.list_allowed_column_values)
-            ub.session_commit("Deleted allowed columns of user {}: {}".format(usr.name,
-                                                                              usr.list_allowed_column_values()))
-
-        elif element['id'].startswith('d'):
-            usr.denied_column_value = restriction_deletion(element, usr.list_denied_column_values)
-            ub.session_commit("Deleted denied columns of user {}: {}".format(usr.name,
-                                                                             usr.list_denied_column_values()))
-    return ""
-
-
-@admi.route("/ajax/listrestriction/<int:res_type>", defaults={"user_id": 0})
-@admi.route("/ajax/listrestriction/<int:res_type>/<int:user_id>")
-@user_login_required
-@admin_required
-def list_restriction(res_type, user_id):
-    if res_type == 0:  # Tags as template
-        restrict = [{'Element': x, 'type': _('Deny'), 'id': 'd' + str(i)}
-                    for i, x in enumerate(config.list_denied_tags()) if x != '']
-        allow = [{'Element': x, 'type': _('Allow'), 'id': 'a' + str(i)}
-                 for i, x in enumerate(config.list_allowed_tags()) if x != '']
-        json_dumps = restrict + allow
-    elif res_type == 1:  # CustomC as template
-        restrict = [{'Element': x, 'type': _('Deny'), 'id': 'd' + str(i)}
-                    for i, x in enumerate(config.list_denied_column_values()) if x != '']
-        allow = [{'Element': x, 'type': _('Allow'), 'id': 'a' + str(i)}
-                 for i, x in enumerate(config.list_allowed_column_values()) if x != '']
-        json_dumps = restrict + allow
-    elif res_type == 2:  # Tags per user
-        if isinstance(user_id, int):
-            usr = ub.session.query(ub.User).filter(ub.User.id == user_id).first()
-        else:
-            usr = current_user
-        restrict = [{'Element': x, 'type': _('Deny'), 'id': 'd' + str(i)}
-                    for i, x in enumerate(usr.list_denied_tags()) if x != '']
-        allow = [{'Element': x, 'type': _('Allow'), 'id': 'a' + str(i)}
-                 for i, x in enumerate(usr.list_allowed_tags()) if x != '']
-        json_dumps = restrict + allow
-    elif res_type == 3:  # CustomC per user
-        if isinstance(user_id, int):
-            usr = ub.session.query(ub.User).filter(ub.User.id == user_id).first()
-        else:
-            usr = current_user
-        restrict = [{'Element': x, 'type': _('Deny'), 'id': 'd' + str(i)}
-                    for i, x in enumerate(usr.list_denied_column_values()) if x != '']
-        allow = [{'Element': x, 'type': _('Allow'), 'id': 'a' + str(i)}
-                 for i, x in enumerate(usr.list_allowed_column_values()) if x != '']
-        json_dumps = restrict + allow
-    else:
-        json_dumps = ""
-    js = json.dumps(json_dumps)
-    response = make_response(js)
-    response.headers["Content-Type"] = "application/json; charset=utf-8"
-    return response
-
-
 @admi.route("/ajax/fullsync", methods=["POST"])
 @user_login_required
 def ajax_self_fullsync():
@@ -991,48 +427,6 @@ def check_valid_restricted_column(column):
           .filter(and_(db.CustomColumns.datatype == 'text', db.CustomColumns.mark_for_delete == 0)).all():
             return False
     return True
-
-
-def restriction_addition(element, list_func):
-    elementlist = list_func()
-    if elementlist == ['']:
-        elementlist = []
-    if not element['add_element'] in elementlist:
-        elementlist += [element['add_element']]
-    return ','.join(elementlist)
-
-
-def restriction_deletion(element, list_func):
-    elementlist = list_func()
-    if element['Element'] in elementlist:
-        elementlist.remove(element['Element'])
-    return ','.join(elementlist)
-
-
-def prepare_tags(user, action, tags_name, id_list):
-    if "tags" in tags_name:
-        tags = calibre_db.session.query(db.Tags).filter(db.Tags.id.in_(id_list)).all()
-        if not tags:
-            raise Exception(_("Tag not found"))
-        new_tags_list = [x.name for x in tags]
-    else:
-        try:
-            tags = calibre_db.session.query(db.cc_classes[config.config_restricted_column]) \
-                .filter(db.cc_classes[config.config_restricted_column].id.in_(id_list)).all()
-        except (KeyError, AttributeError, IndexError):
-            log.error("Custom Column No.{} does not exist in calibre database".format(
-                config.config_restricted_column))
-            raise Exception(_("Custom Column No.%(column)d does not exist in calibre database",
-                    column=config.config_restricted_column))
-        new_tags_list = [x.value for x in tags]
-    saved_tags_list = user.__dict__[tags_name].split(",") if len(user.__dict__[tags_name]) else []
-    if action == "remove":
-        saved_tags_list = [x for x in saved_tags_list if x not in new_tags_list]
-    elif action == "add":
-        saved_tags_list.extend(x for x in new_tags_list if x not in saved_tags_list)
-    else:
-        raise Exception(_("Invalid Action"))
-    return ",".join(saved_tags_list)
 
 
 def get_drives(current):
@@ -1384,70 +778,6 @@ def update_mailsettings():
         {"result": [{"type": "success", "message": _("Email Server Settings updated")}]}))
 
 
-@admi.route("/admin/scheduledtasks")
-@user_login_required
-@admin_required
-def edit_scheduledtasks():
-    content = config.get_scheduled_task_settings()
-    time_field = list()
-    duration_field = list()
-
-    for n in range(24):
-        time_field.append((n, format_time(datetime_time(hour=n), format="short", )))
-    for n in range(5, 65, 5):
-        t = timedelta(hours=n // 60, minutes=n % 60)
-        duration_field.append((n, format_timedelta(t, threshold=.97)))
-
-    return render_title_template("schedule_edit.html",
-                                 config=content,
-                                 starttime=time_field,
-                                 duration=duration_field,
-                                 title=_("Edit Scheduled Tasks Settings"))
-
-
-@admi.route("/admin/scheduledtasks", methods=["POST"])
-@user_login_required
-@admin_required
-def update_scheduledtasks():
-    error = False
-    to_save = request.form.to_dict()
-    if 0 <= int(to_save.get("schedule_start_time")) <= 23:
-        _config_int(to_save, "schedule_start_time")
-    else:
-        flash(_("Invalid start time for task specified"), category="error")
-        error = True
-    if 0 < int(to_save.get("schedule_duration")) <= 60:
-        _config_int(to_save, "schedule_duration")
-    else:
-        flash(_("Invalid duration for task specified"), category="error")
-        error = True
-    _config_checkbox(to_save, "schedule_generate_book_covers")
-    _config_checkbox(to_save, "schedule_generate_series_covers")
-    _config_checkbox(to_save, "schedule_metadata_backup")
-    _config_checkbox(to_save, "schedule_reconnect")
-
-    if not error:
-        try:
-            config.save()
-            flash(_("Scheduled tasks settings updated"), category="success")
-
-            # Cancel any running tasks
-            schedule.end_scheduled_tasks()
-
-            # Re-register tasks with new settings
-            schedule.register_scheduled_tasks(config.schedule_reconnect)
-        except IntegrityError:
-            ub.session.rollback()
-            log.error("An unknown error occurred while saving scheduled tasks settings")
-            flash(_("Oops! An unknown error occurred. Please try again later."), category="error")
-        except OperationalError:
-            ub.session.rollback()
-            log.error("Settings DB is not Writeable")
-            flash(_("Settings DB is not Writeable"), category="error")
-
-    return edit_scheduledtasks()
-
-
 @admi.route("/admin/user/<int:user_id>", methods=["GET", "POST"])
 @user_login_required
 @admin_required
@@ -1594,117 +924,6 @@ def get_updater_status():
                 status['status'] = 11
         return json.dumps(status)
     return ''
-
-
-def ldap_import_create_user(user, user_data):
-    user_login_field = extract_dynamic_field_from_filter(user, config.config_ldap_user_object)
-
-    try:
-        username = user_data[user_login_field][0].decode('utf-8')
-    except KeyError as ex:
-        log.error("Failed to extract LDAP user: %s - %s", user, ex)
-        message = _(u'Failed to extract at least One LDAP User')
-        return 0, message
-
-    # check for duplicate username
-    if ub.session.query(ub.User).filter(func.lower(ub.User.name) == username.lower()).first():
-        # if ub.session.query(ub.User).filter(ub.User.name == username).first():
-        log.warning("LDAP User  %s Already in Database", user_data)
-        return 0, None
-
-    ereader_mail = ''
-    if 'mail' in user_data:
-        useremail = user_data['mail'][0].decode('utf-8')
-        if len(user_data['mail']) > 1:
-            ereader_mail = user_data['mail'][1].decode('utf-8')
-
-    else:
-        log.debug('No Mail Field Found in LDAP Response')
-        useremail = username + '@email.com'
-
-    try:
-        # check for duplicate email
-        useremail = check_email(useremail)
-    except Exception as ex:
-        log.warning("LDAP Email Error: {}, {}".format(user_data, ex))
-        return 0, None
-    content = ub.User()
-    content.name = username
-    content.password = ''  # dummy password which will be replaced by ldap one
-    content.email = useremail
-    content.kindle_mail = ereader_mail
-    content.default_language = config.config_default_language
-    content.locale = config.config_default_locale
-    content.role = config.config_default_role
-    content.sidebar_view = config.config_default_show
-    content.allowed_tags = config.config_allowed_tags
-    content.denied_tags = config.config_denied_tags
-    content.allowed_column_value = config.config_allowed_column_value
-    content.denied_column_value = config.config_denied_column_value
-    ub.session.add(content)
-    try:
-        ub.session.commit()
-        return 1, None  # increase no of users
-    except Exception as ex:
-        log.warning("Failed to create LDAP user: %s - %s", user, ex)
-        ub.session.rollback()
-        message = _(u'Failed to Create at Least One LDAP User')
-        return 0, message
-
-
-@admi.route('/import_ldap_users', methods=["POST"])
-@user_login_required
-@admin_required
-def import_ldap_users():
-    showtext = {}
-    try:
-        new_users = services.ldap.get_group_members(config.config_ldap_group_name)
-    except (services.ldap.LDAPException, TypeError, AttributeError, KeyError) as e:
-        log.error_or_exception(e)
-        showtext['text'] = _(u'Error: %(ldaperror)s', ldaperror=e)
-        return json.dumps(showtext)
-    if not new_users:
-        log.debug('LDAP empty response')
-        showtext['text'] = _(u'Error: No user returned in response of LDAP server')
-        return json.dumps(showtext)
-
-    imported = 0
-    for username in new_users:
-        if isinstance(username, bytes):
-            user = username.decode('utf-8')
-        else:
-            user = username
-        if '=' in user:
-            # if member object field is empty take user object as filter
-            if config.config_ldap_member_user_object:
-                query_filter = config.config_ldap_member_user_object
-            else:
-                query_filter = config.config_ldap_user_object
-            try:
-                user_identifier = extract_user_identifier(user, query_filter)
-            except Exception as ex:
-                log.warning(ex)
-                continue
-        else:
-            user_identifier = user
-            query_filter = None
-        try:
-            user_data = services.ldap.get_object_details(user=user_identifier, query_filter=query_filter)
-        except AttributeError as ex:
-            log.error_or_exception(ex)
-            continue
-        if user_data:
-            user_count, message = ldap_import_create_user(user, user_data)
-            if message:
-                showtext['text'] = message
-            else:
-                imported += user_count
-        else:
-            log.warning("LDAP User: %s Not Found", user)
-            showtext['text'] = _(u'At Least One LDAP User Not Found in Database')
-    if not showtext:
-        showtext['text'] = _(u'{} User Successfully Imported'.format(imported))
-    return json.dumps(showtext)
 
 
 @admi.route("/ajax/canceltask", methods=['POST'])
@@ -2082,15 +1301,6 @@ def _handle_edit_user(to_save, content, languages, translations, kobo_support):
             flash(_("No admin user remaining, can't remove admin role"), category="error")
             return redirect(url_for('admin.admin'))
 
-        val = [int(k[5:]) for k in to_save if k.startswith('show_')]
-        sidebar, __ = get_sidebar_config()
-        for element in sidebar:
-            value = element['visibility']
-            if value in val and not content.check_visibility(value):
-                content.sidebar_view |= value
-            elif value not in val and content.check_visibility(value):
-                content.sidebar_view &= ~value
-
         if to_save.get("Show_detail_random"):
             content.sidebar_view |= constants.DETAIL_RANDOM
         else:
@@ -2156,22 +1366,3 @@ def _handle_edit_user(to_save, content, languages, translations, kobo_support):
     return ""
 
 
-def extract_user_data_from_field(user, field):
-    match = re.search(field + r"=(.*?)($|(?<!\\),)", user, re.IGNORECASE | re.UNICODE)    
-    if match:
-        return match.group(1)
-    else:
-        raise Exception("Could Not Parse LDAP User: {}".format(user))
-
-
-def extract_dynamic_field_from_filter(user, filtr):
-    match = re.search(r"([a-zA-Z0-9-]+)=%s", filtr, re.IGNORECASE | re.UNICODE)
-    if match:
-        return match.group(1)
-    else:
-        raise Exception("Could Not Parse LDAP Userfield: {}", user)
-
-
-def extract_user_identifier(user, filtr):
-    dynamic_field = extract_dynamic_field_from_filter(user, filtr)
-    return extract_user_data_from_field(user, dynamic_field)
