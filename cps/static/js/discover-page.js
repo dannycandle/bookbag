@@ -6,136 +6,31 @@ window.initDiscoverPage = function() {
   }
 
   // --- Book popover ---
-  // Adapted from books-page.js's inline popover script. The one deliberate
-  // change: click delegation is bound to the whole .discover-page root
-  // rather than a single grid element, since Discover has many row
-  // containers (books-page.js only ever has one grid, so its
-  // single-element querySelector('.books-grid') binding works there but
-  // would silently break every row after the first here).
+  // The popover itself is global (static/js/book-popover.js). Delegated on
+  // the whole .discover-page root since Discover has many row containers.
   var popoverCleanup = null;
   (function() {
-    var popover = document.getElementById('book-popover');
     var root = document.querySelector('.discover-page');
-    var overlay = document.getElementById('popover-overlay');
-    if (!popover || !root || !overlay) return;
-
-    var activeCard = null;
-
-    function showPopover(cover) {
-      if (!cover.dataset.bookId) return;
-      document.querySelector('.main-content-wrapper').style.overflowY = 'hidden';
-      document.getElementById('popover-title').textContent = cover.dataset.title || '';
-      document.getElementById('popover-author').textContent = cover.dataset.author || '';
-      var rating = cover.dataset.rating;
-      document.getElementById('popover-rating').textContent = rating ? '★ ' + parseFloat(rating).toFixed(1) + ' / 5' : '';
-      document.getElementById('popover-description').textContent = cover.dataset.description || '';
-
-      var readBtn = document.getElementById('popover-read-btn');
-      var detailsBtn = document.getElementById('popover-details-btn');
-
-      var readUrl = cover.dataset.readUrl;
-      if (readUrl) {
-        readBtn.style.display = '';
-        readBtn.onclick = function() { window.location.href = readUrl; };
-      } else {
-        readBtn.style.display = 'none';
-      }
-
-      detailsBtn.onclick = function() {
-        var detailUrl = cover.dataset.detailUrl;
-        if (!detailUrl) return;
-        if (window.openOverlayPage) {
-          window.openOverlayPage(detailUrl);
-        } else {
-          window.location.href = detailUrl;
-        }
-      };
-
-      popover.classList.remove('arrow-right');
-      popover.style.visibility = 'hidden';
-      popover.style.display = 'block';
-
-      var pw = popover.offsetWidth;
-      var ph = popover.offsetHeight;
-      var rect = cover.getBoundingClientRect();
-      var gap = 12;
-
-      var left = rect.right + gap;
-      if (left + pw > window.innerWidth - 8) {
-        left = rect.left - gap - pw;
-        popover.classList.add('arrow-right');
-      }
-
-      var top = rect.top + rect.height / 2 - ph / 2;
-      top = Math.max(8, Math.min(top, window.innerHeight - ph - 8));
-
-      popover.style.top = top + 'px';
-      popover.style.left = left + 'px';
-      popover.style.visibility = '';
-      popover.classList.remove('animating');
-      void popover.offsetWidth;
-      popover.classList.add('animating');
-
-      activeCard = cover;
-      overlay.style.display = 'block';
-      activeCard.style.position = 'relative';
-      activeCard.style.zIndex = '51';
-    }
-
-    function hidePopover() {
-      document.querySelector('.main-content-wrapper').style.overflowY = '';
-      popover.style.display = 'none';
-      overlay.style.display = 'none';
-      if (activeCard) {
-        activeCard.style.position = '';
-        activeCard.style.zIndex = '';
-      }
-      activeCard = null;
-    }
+    if (!root || !window.BookPopover) return;
 
     function onRootClick(e) {
       var cover = e.target.closest('.book-cover');
-      if (cover) {
-        if (activeCard === cover) {
-          hidePopover();
-        } else {
-          showPopover(cover);
-        }
-        e.stopPropagation();
-      }
-    }
-
-    function onDocClick(e) {
-      if (activeCard && !popover.contains(e.target)) {
-        hidePopover();
-      }
-    }
-
-    function onKeydown(e) {
-      if (e.key === 'Escape') hidePopover();
-    }
-
-    function onPopoverClick(e) {
+      if (!cover || !cover.dataset.bookId) return;
       e.stopPropagation();
+      if (window.BookPopover.isOpenFor(cover)) {
+        window.BookPopover.close();
+        return;
+      }
+      window.BookPopover.open(cover.dataset.bookId, {
+        anchor: cover,
+        preview: { title: cover.dataset.title, author: cover.dataset.author }
+      });
     }
 
     root.addEventListener('click', onRootClick);
-    addDocListener('click', onDocClick);
-    addDocListener('keydown', onKeydown);
-    popover.addEventListener('click', onPopoverClick);
-
-    var closeBtn = document.getElementById('popover-close');
-    function onCloseClick(e) {
-      e.stopPropagation();
-      hidePopover();
-    }
-    if (closeBtn) closeBtn.addEventListener('click', onCloseClick);
-
     popoverCleanup = function() {
-      hidePopover();
+      window.BookPopover.close();
       root.removeEventListener('click', onRootClick);
-      popover.removeEventListener('click', onPopoverClick);
-      if (closeBtn) closeBtn.removeEventListener('click', onCloseClick);
     };
   })();
 

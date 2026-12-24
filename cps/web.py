@@ -1225,6 +1225,12 @@ def read_book(book_id, book_format):
         log.debug("Selected book is unavailable. File does not exist or is not accessible")
         return redirect(url_for("web.index"))
 
+    # Audio has no standalone reader page — it plays in the app's floating
+    # player. Old "read" links for audio formats open the book's popover and
+    # start playback there instead of hitting the "unavailable" error below.
+    if book_format.lower() in constants.EXTENSIONS_AUDIO:
+        return redirect(url_for('web.books', book=book_id, listen=book_format.lower()))
+
     book.ordered_authors = calibre_db.order_authors([book], False)
 
     if current_user.is_authenticated and not config.config_read_column:
@@ -1278,6 +1284,14 @@ def read_book(book_id, book_format):
 @web.route("/book/<int:book_id>")
 @login_required_if_no_ano
 def show_book(book_id):
+    # Book details only exist as the in-app book popover now (see
+    # static/js/book-popover.js), which requests this route via fetch with
+    # X-Requested-With and gets back just the popover body. A regular page
+    # load of this URL (old bookmarks, redirects after editing/uploading,
+    # links in toasts) lands on the library instead, which reopens the
+    # popover for this book from the ?book= param.
+    if request.headers.get('X-Requested-With') != 'XMLHttpRequest':
+        return redirect(url_for('web.books', book=book_id))
     entries = calibre_db.get_book_read_archived(book_id, config.config_read_column, allow_show_archived=True)
     if entries:
         read_book = entries[1]
@@ -1311,10 +1325,41 @@ def show_book(book_id):
             if media_format.format.lower() in constants.EXTENSIONS_AUDIO:
                 entry.audio_entries.append(media_format.format.lower())
 
+        # Per-format listening state for the popover's Listen/Continue
+        # button: saved position (seconds, stored as an audio bookmark) and
+        # percent (the same ReadingProgress the ebook readers write, so
+        # progress bars/filters/Continue Reading pick up audiobooks too).
+        entry.audio_list = []
+        if entry.audio_entries:
+            bookmarks = {}
+            progress = {}
+            if not current_user.is_anonymous:
+                for bm in ub.session.query(ub.Bookmark).filter(and_(ub.Bookmark.user_id == int(current_user.id),
+                                                                    ub.Bookmark.book_id == book_id)).all():
+                    bookmarks[(bm.format or '').lower()] = bm.bookmark_key
+                for rp in ub.session.query(ub.ReadingProgress).filter(
+                        and_(ub.ReadingProgress.user_id == int(current_user.id),
+                             ub.ReadingProgress.book_id == book_id)).all():
+                    progress[(rp.format or '').lower()] = rp.percent
+            for media_format in entry.data:
+                fmt = media_format.format.lower()
+                if fmt not in entry.audio_entries:
+                    continue
+                try:
+                    position = max(0.0, float(bookmarks.get(fmt) or 0))
+                except ValueError:
+                    position = 0.0
+                entry.audio_list.append({
+                    'format': fmt,
+                    'src': url_for('web.serve_book', book_id=entry.id, book_format=fmt,
+                                   anyname='{}.{}'.format(entry.id, fmt)),
+                    'position': position,
+                    'percent': progress.get(fmt, 0) or 0,
+                })
+
         return render_title_template('detail.html',
                                      entry=entry,
                                      cc=cc,
-                                     is_xhr=request.headers.get('X-Requested-With') == 'XMLHttpRequest',
                                      title=entry.title,
                                      books_shelfs=book_in_shelves,
                                      page="book")
