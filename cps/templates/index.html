@@ -1,4 +1,7 @@
 {% import 'image.html' as image %}
+{#- "with context" so it's evaluated per request (labels in the reader's
+    language), not cached from the first. -#}
+{% import 'books_columns.html' as cols with context %}
 {% extends "layout.html" %}
 {% block sort_control %}
 {% if entries[0] or filter_qs %}
@@ -18,6 +21,23 @@
     <button class="sort-option" data-sort="pubnew" data-short="Published" data-dir="down">Published: New to Old</button>
     <button class="sort-option" data-sort="new" data-short="Added" data-dir="down">Added: New to Old</button>
     <button class="sort-option" data-sort="old" data-short="Added" data-dir="up">Added: Old to New</button>
+    {#- Sorts only the list view's column headers offer: never shown in
+        this menu, but they let the Sort pill name the current sort and
+        reverse it with its arrow. -#}
+    <button class="sort-option sort-option-column" data-sort="seriesaz" data-short="Series" data-dir="down" hidden>Series: A–Z</button>
+    <button class="sort-option sort-option-column" data-sort="seriesza" data-short="Series" data-dir="up" hidden>Series: Z–A</button>
+    <button class="sort-option sort-option-column" data-sort="ratingdesc" data-short="Rating" data-dir="down" hidden>Rating: High to Low</button>
+    <button class="sort-option sort-option-column" data-sort="ratingasc" data-short="Rating" data-dir="up" hidden>Rating: Low to High</button>
+    <button class="sort-option sort-option-column" data-sort="formataz" data-short="Format" data-dir="down" hidden>Format: A–Z</button>
+    <button class="sort-option sort-option-column" data-sort="formatza" data-short="Format" data-dir="up" hidden>Format: Z–A</button>
+    <button class="sort-option sort-option-column" data-sort="sizedesc" data-short="Size" data-dir="down" hidden>Size: Largest First</button>
+    <button class="sort-option sort-option-column" data-sort="sizeasc" data-short="Size" data-dir="up" hidden>Size: Smallest First</button>
+    <button class="sort-option sort-option-column" data-sort="publisheraz" data-short="Publisher" data-dir="down" hidden>Publisher: A–Z</button>
+    <button class="sort-option sort-option-column" data-sort="publisherza" data-short="Publisher" data-dir="up" hidden>Publisher: Z–A</button>
+    <button class="sort-option sort-option-column" data-sort="languageaz" data-short="Language" data-dir="down" hidden>Language: A–Z</button>
+    <button class="sort-option sort-option-column" data-sort="languageza" data-short="Language" data-dir="up" hidden>Language: Z–A</button>
+    <button class="sort-option sort-option-column" data-sort="tagsaz" data-short="Tags" data-dir="down" hidden>Tags: A–Z</button>
+    <button class="sort-option sort-option-column" data-sort="tagsza" data-short="Tags" data-dir="up" hidden>Tags: Z–A</button>
   </div>
 </details>
 {% endif %}
@@ -25,20 +45,58 @@
 
 {% block view_control %}
 {% if entries[0] or filter_qs %}
-  {#- Grid/list switch: shows the icon of the view it switches to
-      (books-page.js keeps its label in step). -#}
-  <button type="button" class="sort-button icon-pill view-switch-btn" id="books-view-switch"
-          data-label-grid="{{ _('Grid view') }}" data-label-list="{{ _('List view') }}"
-          aria-label="{{ _('List view') }}" title="{{ _('List view') }}">
-    <svg class="view-switch-to-list" xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="#581C1C" viewBox="0 0 256 256" aria-hidden="true"><path d="M224,128a8,8,0,0,1-8,8H40a8,8,0,0,1,0-16H216A8,8,0,0,1,224,128ZM40,72H216a8,8,0,0,0,0-16H40a8,8,0,0,0,0,16ZM216,184H40a8,8,0,0,0,0,16H216a8,8,0,0,0,0-16Z"></path></svg>
-    <svg class="view-switch-to-grid" xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="#581C1C" viewBox="0 0 256 256" aria-hidden="true"><path d="M104,40H56A16,16,0,0,0,40,56v48a16,16,0,0,0,16,16h48a16,16,0,0,0,16-16V56A16,16,0,0,0,104,40Zm0,64H56V56h48v48Zm96-64H152a16,16,0,0,0-16,16v48a16,16,0,0,0,16,16h48a16,16,0,0,0,16-16V56A16,16,0,0,0,200,40Zm0,64H152V56h48v48Zm-96,32H56a16,16,0,0,0-16,16v48a16,16,0,0,0,16,16h48a16,16,0,0,0,16-16V152A16,16,0,0,0,104,136Zm0,64H56V152h48v48Zm96-64H152a16,16,0,0,0-16,16v48a16,16,0,0,0,16,16h48a16,16,0,0,0,16-16V152A16,16,0,0,0,200,136Zm0,64H152V152h48v48Z"></path></svg>
-  </button>
+  {#- Grid/list toggle: both views side by side, the current one
+      highlighted (books-page.js sets aria-pressed). -#}
+  <div class="view-toggle" id="books-view-toggle" role="group" aria-label="{{ _('View') }}">
+    <button type="button" class="view-toggle-btn" data-view="grid" aria-pressed="true"
+            aria-label="{{ _('Grid view') }}" title="{{ _('Grid view') }}">
+      <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="currentColor" viewBox="0 0 256 256" aria-hidden="true"><path d="M104,40H56A16,16,0,0,0,40,56v48a16,16,0,0,0,16,16h48a16,16,0,0,0,16-16V56A16,16,0,0,0,104,40Zm0,64H56V56h48v48Zm96-64H152a16,16,0,0,0-16,16v48a16,16,0,0,0,16,16h48a16,16,0,0,0,16-16V56A16,16,0,0,0,200,40Zm0,64H152V56h48v48Zm-96,32H56a16,16,0,0,0-16,16v48a16,16,0,0,0,16,16h48a16,16,0,0,0,16-16V152A16,16,0,0,0,104,136Zm0,64H56V152h48v48Zm96-64H152a16,16,0,0,0-16,16v48a16,16,0,0,0,16,16h48a16,16,0,0,0,16-16V152A16,16,0,0,0,200,136Zm0,64H152V152h48v48Z"></path></svg>
+    </button>
+    <button type="button" class="view-toggle-btn" data-view="list" aria-pressed="false"
+            aria-label="{{ _('List view') }}" title="{{ _('List view') }}">
+      <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="currentColor" viewBox="0 0 256 256" aria-hidden="true"><path d="M224,128a8,8,0,0,1-8,8H40a8,8,0,0,1,0-16H216A8,8,0,0,1,224,128ZM40,72H216a8,8,0,0,0,0-16H40a8,8,0,0,0,0,16ZM216,184H40a8,8,0,0,0,0,16H216a8,8,0,0,0,0-16Z"></path></svg>
+    </button>
+  </div>
   {#- Cover size: the icon with the slider beside it, right in the bar.
       Grid view only (hidden in list view and on phones, which use a fixed
       two-column grid). -#}
   <div class="action-item sort-button cover-size-control" id="cover-size-option">
     <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="#581C1C" viewBox="0 0 256 256" aria-hidden="true"><path d="M136,116H48a4,4,0,0,0-4,4v88a4,4,0,0,0,4,4h88a4,4,0,0,0,4-4V120A4,4,0,0,0,136,116Zm-4,88H52V124h80Zm80-20v16a12,12,0,0,1-12,12H176a4,4,0,0,1,0-8h24a4,4,0,0,0,4-4V184a4,4,0,0,1,8,0Zm0-72v32a4,4,0,0,1-8,0V112a4,4,0,0,1,8,0Zm0-56V72a4,4,0,0,1-8,0V56a4,4,0,0,0-4-4H184a4,4,0,0,1,0-8h16A12,12,0,0,1,212,56Zm-64-8a4,4,0,0,1-4,4H112a4,4,0,0,1,0-8h32A4,4,0,0,1,148,48ZM44,80V56A12,12,0,0,1,56,44H72a4,4,0,0,1,0,8H56a4,4,0,0,0-4,4V80a4,4,0,0,1-8,0Z"></path></svg>
     <input type="range" class="cover-size-slider" id="cover-size-slider" min="120" max="360" value="180" aria-label="{{ _('Cover size') }}" title="{{ _('Cover size') }}">
+  </div>
+  {#- Columns: which list-view columns are shown (books-page.js). List
+      view on wider screens only, in place of the cover size. -#}
+  <details class="action-item view-options-dropdown columns-dropdown" id="columns-dropdown">
+    <summary class="sort-button icon-pill" aria-label="{{ _('Columns') }}" title="{{ _('Columns') }}">
+      <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="#581C1C" viewBox="0 0 256 256" aria-hidden="true"><path d="M216,40H40A16,16,0,0,0,24,56V200a16,16,0,0,0,16,16H216a16,16,0,0,0,16-16V56A16,16,0,0,0,216,40ZM40,56H88V200H40ZM104,200V56h48V200Zm112,0H168V56h48V200Z"></path></svg>
+    </summary>
+    <div class="view-options-popover columns-popover" role="group" aria-label="{{ _('Columns') }}">
+      <div class="view-options-popover-arrow"></div>
+      <div class="columns-popover-title">{{ _('Columns') }}</div>
+      <label class="columns-option">
+        <input type="checkbox" data-col="select" checked>
+        <span>{{ _('Checkboxes') }}</span>
+      </label>
+      <label class="columns-option">
+        <input type="checkbox" data-col="cover" checked>
+        <span>{{ _('Cover') }}</span>
+      </label>
+      {% for col in cols.columns %}
+      <label class="columns-option">
+        <input type="checkbox" data-col="{{ col.key }}" data-width="{{ col.width }}"{% if col.shown %} checked{% endif %}{% if col.key == 'title' %} disabled{% endif %}>
+        <span>{{ col.label }}</span>
+      </label>
+      {% endfor %}
+      <button type="button" class="columns-reset">{{ _('Reset columns') }}</button>
+    </div>
+  </details>
+  {#- Shown while books are selected in the list view (books-page.js). -#}
+  <div class="sort-button selection-pill" id="selection-pill" hidden
+       data-label-one="{{ _('1 selected') }}" data-label-many="{{ _('%(count)s selected', count='{n}') }}">
+    <span class="selection-count" aria-live="polite"></span>
+    <button type="button" class="selection-clear" aria-label="{{ _('Clear selection') }}" title="{{ _('Clear selection') }}">
+      <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" viewBox="0 0 256 256" aria-hidden="true"><path d="M205.66,194.34a8,8,0,0,1-11.32,11.32L128,139.31,61.66,205.66a8,8,0,0,1-11.32-11.32L116.69,128,50.34,61.66A8,8,0,0,1,61.66,50.34L128,116.69l66.34-66.35a8,8,0,0,1,11.32,11.32L139.31,128Z"></path></svg>
+    </button>
   </div>
 {% endif %}
 {% endblock %}
@@ -53,7 +111,9 @@
   <details class="action-item upload-dropdown" id="upload-dropdown">
     <summary class="sort-button icon-pill upload-btn" id="action-upload-btn" aria-label="{{ _('Upload books') }}">
       <svg class="upload-ring" viewBox="0 0 40 40" aria-hidden="true"><circle class="upload-ring-track" cx="20" cy="20" r="18"></circle><circle class="upload-ring-fill" cx="20" cy="20" r="18" pathLength="100"></circle></svg>
-      <svg class="upload-btn-icon" xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="#581C1C" viewBox="0 0 256 256"><path d="M224,152v56a16,16,0,0,1-16,16H48a16,16,0,0,1-16-16V152a8,8,0,0,1,16,0v56H208V152a8,8,0,0,1,16,0ZM93.66,101.66,120,75.31V168a8,8,0,0,0,16,0V75.31l26.34,26.35a8,8,0,0,0,11.32-11.32l-40-40a8,8,0,0,0-11.32,0l-40,40a8,8,0,0,0,11.32,11.32Z"></path></svg>
+      {#- viewBox starts 8 units down: the glyph runs from y 48 to 224, so
+          this centers it in the button. -#}
+      <svg class="upload-btn-icon" xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="#581C1C" viewBox="0 8 256 256"><path d="M224,152v56a16,16,0,0,1-16,16H48a16,16,0,0,1-16-16V152a8,8,0,0,1,16,0v56H208V152a8,8,0,0,1,16,0ZM93.66,101.66,120,75.31V168a8,8,0,0,0,16,0V75.31l26.34,26.35a8,8,0,0,0,11.32-11.32l-40-40a8,8,0,0,0-11.32,0l-40,40a8,8,0,0,0,11.32,11.32Z"></path></svg>
     </summary>
     <div class="upload-popover" role="dialog" aria-label="{{ _('Uploads') }}"
          data-label-queued="{{ _('Waiting…') }}" data-label-processing="{{ _('Adding to library…') }}"
@@ -144,14 +204,23 @@
   {% endif %}
 >
   {% if entries[0] %}
+    {#- List view header. Every column sorts (first click: the column's
+        usual order, then each click reverses it) and can be resized by
+        dragging its right edge (double-click fits it to its contents). -#}
     <div class="books-grid-header">
-      <button type="button" class="books-grid-header-cell books-grid-header-cover" disabled></button>
-      <button type="button" class="books-grid-header-cell books-grid-header-title" data-sort-asc="abc" data-sort-desc="zyx">{{ _('Title') }}<span class="sort-arrow"></span></button>
-      <button type="button" class="books-grid-header-cell books-grid-header-author" data-sort-asc="authaz" data-sort-desc="authza">{{ _('Author') }}<span class="sort-arrow"></span></button>
-      <span class="books-grid-header-cell books-grid-header-series">{{ _('Series') }}</span>
-      <span class="books-grid-header-cell books-grid-header-rating">{{ _('Rating') }}</span>
-      <span class="books-grid-header-cell books-grid-header-format">{{ _('Format') }}</span>
-      <button type="button" class="books-grid-header-cell books-grid-header-date" data-sort-asc="old" data-sort-desc="new">{{ _('Date Added') }}<span class="sort-arrow"></span></button>
+      <span class="books-grid-header-cell books-grid-header-select" data-col="select">
+        <input type="checkbox" class="book-select-all" aria-label="{{ _('Select all') }}" title="{{ _('Select all') }}">
+      </span>
+      <span class="books-grid-header-cell books-grid-header-cover" data-col="cover"></span>
+      {% for col in cols.columns %}
+      <div class="books-grid-header-cell" data-col="{{ col.key }}">
+        <button type="button" class="col-sort" data-sort-first="{{ col.first }}" data-sort-second="{{ col.second }}">
+          <span class="col-label">{{ col.label }}</span><span class="sort-arrow"></span>
+        </button>
+        <span class="col-resize" role="separator" aria-orientation="vertical" tabindex="0"
+              aria-label="{{ _('Resize %(name)s column', name=col.label) }}"></span>
+      </div>
+      {% endfor %}
     </div>
     {% for entry in entries %}
     {% set pct = progress.get(entry.Books.id) if progress is defined and progress else None %}
@@ -172,16 +241,31 @@
     data-publishers="{{ entry.Books.publishers | map(attribute='name') | join('||') }}"
     data-pubdate="{{ entry.Books.pubdate }}"
     data-timestamp="{{ entry.Books.timestamp }}">
+      <label class="book-row-select" data-col="select">
+        <input type="checkbox" class="book-select" aria-label="{{ _('Select %(title)s', title=entry.Books.title) }}">
+      </label>
       {{ image.book_cover(entry.Books) }}
       {% if pct %}
       <div class="book-progress-track"><div class="book-progress-fill" style="width: {{ pct }}%;"></div></div>
       {% endif %}
-      <div class="book-row-title">{{ entry.Books.title }}</div>
-      <div class="book-row-author">{{ entry.Books.authors | map(attribute='name') | join(', ') }}</div>
-      <div class="book-row-series">{% if entry.Books.series %}{{ entry.Books.series[0].name }} #{{ entry.Books.series_index|formatfloat(2) }}{% endif %}</div>
-      <div class="book-row-rating">{% if entry.Books.rating %}★ {{ (entry.Books.ratings[0].rating / 2)|formatfloat(1) }}{% endif %}</div>
-      <div class="book-row-format">{{ entry.Books.data[0].format if entry.Books.data else '' }}</div>
-      <div class="book-row-date">{% if entry.Books.timestamp %}{{ entry.Books.timestamp|formatdate }}{% endif %}</div>
+      {#- List view cells, one per column in books_columns.html (data-col
+          says which; hidden columns are hidden by books-page.js). -#}
+      {%- set b = entry.Books -%}
+      {%- set opened = last_read.get(b.id) if last_read is defined and last_read else None -%}
+      {%- set has_pubdate = b.pubdate and (b.pubdate|string)[:10] != '0101-01-01' -%}
+      <div class="book-row-cell book-row-title" data-col="title">{{ b.title }}</div>
+      <div class="book-row-cell book-row-author" data-col="author">{{ b.authors | map(attribute='name') | join(', ') }}</div>
+      <div class="book-row-cell book-row-series" data-col="series">{% if b.series %}{{ b.series[0].name }} #{{ b.series_index|formatfloat(2) }}{% endif %}</div>
+      <div class="book-row-cell book-row-rating" data-col="rating">{% if b.rating %}★ {{ (b.ratings[0].rating / 2)|formatfloat(1) }}{% endif %}</div>
+      <div class="book-row-cell book-row-progress" data-col="progress">{% if pct %}<span class="row-progress-bar"><span style="width: {{ pct }}%;"></span></span><span class="row-progress-pct">{{ pct|round|int }}%</span>{% endif %}</div>
+      <div class="book-row-cell book-row-lastread" data-col="lastread"{% if opened %} title="{{ opened|formatdate }}"{% endif %}>{% if opened %}{{ opened|formatdate }}{% endif %}</div>
+      <div class="book-row-cell book-row-date" data-col="added">{% if b.timestamp %}{{ b.timestamp|formatdate }}{% endif %}</div>
+      <div class="book-row-cell book-row-published" data-col="published">{% if has_pubdate %}{{ b.pubdate|formatdate }}{% endif %}</div>
+      <div class="book-row-cell book-row-format" data-col="format">{{ b.data | map(attribute='format') | unique | join(', ') }}</div>
+      <div class="book-row-cell book-row-size" data-col="size">{% if b.data %}{{ b.data | map(attribute='uncompressed_size') | sum | filesizeformat }}{% endif %}</div>
+      <div class="book-row-cell book-row-publisher" data-col="publisher">{{ b.publishers | map(attribute='name') | join(', ') }}</div>
+      <div class="book-row-cell book-row-language" data-col="language">{% for lang in b.languages %}{{ language_names.get(lang.lang_code, lang.lang_code) if language_names is defined else lang.lang_code }}{{ ', ' if not loop.last }}{% endfor %}</div>
+      <div class="book-row-cell book-row-tags" data-col="tags">{{ b.tags | map(attribute='name') | join(', ') }}</div>
     </div>
     {% endfor %}
   {% else %}

@@ -31,6 +31,8 @@
     open: false,
     bookId: null,
     anchor: null,
+    coverFrom: null,
+    side: null,
     mode: null,
     requestId: 0,
     panelCleanup: null,
@@ -114,20 +116,22 @@
     return anchor.querySelector('.book-cover-fallback') || img;
   }
 
-  // The enlarged size: exactly two covers wide (cover + the column pitch)
-  // so it fully hides the neighbour it grows over, and in a grid two rows
-  // tall for the same reason. Measured from the live layout, so it follows
-  // the cover-size slider. Outside a grid (Discover's single-row strips) the
-  // height just keeps the cover's proportions.
-  function zoomSize(anchor, rect) {
+  // The enlarged size: exactly `span` covers wide (two, or three when the
+  // covers are small: see gridMetrics) so it fully hides the neighbours it
+  // grows over, and in a grid as many rows tall for the same reason.
+  // Measured from the live layout, so it follows the cover-size slider.
+  // Outside a grid (Discover's single-row strips) the height just keeps the
+  // cover's proportions.
+  function zoomSize(anchor, rect, span) {
     var container = anchor.parentElement;
     var cs = container ? getComputedStyle(container) : null;
     var colGap = cs ? parseFloat(cs.columnGap) || 0 : 0;
     var rowGap = cs ? parseFloat(cs.rowGap) || 0 : 0;
     var card = anchor.getBoundingClientRect();
-    var w = rect.width + card.width + colGap;
+    var more = (span || 2) - 1;
+    var w = rect.width + more * (card.width + colGap);
     var h = (cs && cs.display.indexOf('grid') !== -1)
-      ? rect.height + card.height + rowGap
+      ? rect.height + more * (card.height + rowGap)
       : w * rect.height / rect.width;
     return { width: w, height: h };
   }
@@ -139,7 +143,7 @@
   //    it grows toward the popover and the popover shifts over;
   //  - vertically, the top edge stays put and it grows down, or near the
   //    bottom of the screen the bottom edge stays put and it grows up.
-  // If the full two-cover size can't fit on screen it's scaled down to fit.
+  // If the full size can't fit on screen it's scaled down to fit.
   function zoomTarget(rect, size, pw, b) {
     var vw = window.innerWidth;
     var vh = window.innerHeight;
@@ -205,19 +209,30 @@
     var left = gr.left + (parseFloat(cs.paddingLeft) || 0);
     var right = gr.right - (parseFloat(cs.paddingRight) || 0);
     var pitchX = card.width + colGap;
+    var pitchY = card.height + rowGap;
     var cols = Math.max(1, Math.round((right - left + colGap) / pitchX));
     // Popover width: the whole number of columns closest to its usual
-    // 440px, at least 320px, leaving room for the two-column cover.
-    var best = null;
-    for (var n = 1; n <= Math.max(1, cols - 2); n++) {
-      var w = n * pitchX - colGap;
-      if (w > 640 && best) break;
-      if (w >= 320 && (!best || Math.abs(w - 440) < Math.abs(best - 440))) best = w;
-    }
+    // 440px, at least 320px, leaving room for the enlarged cover's columns.
+    var widthBeside = function(span) {
+      var best = null;
+      for (var n = 1; n <= Math.max(1, cols - span); n++) {
+        var w = n * pitchX - colGap;
+        if (w > 640 && best) break;
+        if (w >= 320 && (!best || Math.abs(w - 440) < Math.abs(best - 440))) best = w;
+      }
+      return best;
+    };
+    // The enlarged cover is two covers square, or three when the covers are
+    // small enough that two would look lost: when three rows fit in 85% of
+    // the height below the action bar (so two would fill under about 57%)
+    // and the popover still fits beside three columns.
+    var room = window.innerHeight - EDGE - topLimit();
+    var span = (3 * pitchY - rowGap <= room * 0.85 && widthBeside(3)) ? 3 : 2;
+    var best = widthBeside(span);
     if (!best) return null;
     return {
       card: card, colGap: colGap, rowGap: rowGap,
-      pitchY: card.height + rowGap,
+      pitchY: pitchY, span: span,
       left: Math.max(EDGE, left), right: Math.min(window.innerWidth - EDGE, right),
       width: best
     };
@@ -275,7 +290,7 @@
     el.style.height = r.height + 'px';
   }
 
-  // The box itself grows (not a uniform scale): a two-by-two block of the
+  // The box itself grows (not a uniform scale): a square block of the
   // grid isn't quite the cover's proportions, and the image fills the box
   // with object-fit: cover instead of stretching.
   function layoutZoom(animate) {
@@ -284,7 +299,7 @@
     var rect = z.visual.getBoundingClientRect();
     z.rect = rect;
     var g = gridMetrics(z.anchor);
-    var t = zoomTarget(rect, zoomSize(z.anchor, rect), g ? g.width : (popover.offsetWidth || 440), bounds(g));
+    var t = zoomTarget(rect, zoomSize(z.anchor, rect, g ? g.span : 2), g ? g.width : (popover.offsetWidth || 440), bounds(g));
     z.target = t;
     if (animate) {
       z.el.style.transition = 'none';
@@ -318,6 +333,17 @@
   // Temporarily show another image on the enlarged cover (the editor's
   // cover-upload preview); null restores the real cover.
   function previewZoomCover(src) {
+    var side = state.side;
+    if (side) {
+      if (src) {
+        side.preview = src;
+        side.failed = false;
+        side.img.src = src;
+      } else if (side.preview) {
+        side.preview = null;
+        if (side.src) side.img.src = side.src;
+      }
+    }
     var z = state.zoom;
     if (!z || z.copy.tagName !== 'IMG') return;
     if (src) {
@@ -329,9 +355,105 @@
     }
   }
 
+  // --- Cover beside the centered popover ---
+  // Opened from the list view (or the upload list, the audio player...) the
+  // popover is centered with no grid cover to grow, so the cover is shown
+  // to its left instead, the pair centered together. It appears straight
+  // away from the clicked row's thumbnail when there is one, else once the
+  // panel has loaded, and switches to the full-size image when it can.
+  // Left out when the window is too narrow for both.
+  var SIDE_W = 260;
+  var SIDE_GAP = 16;
+  var SIDE_MIN = 140;
+
+  function sideSource() {
+    var panel = content.querySelector('.bp:not(.bp-skeleton)');
+    var full = panel && panel.dataset.coverUrl;
+    var from = state.coverFrom && state.coverFrom.querySelector('img');
+    var thumb = from && from.style.display !== 'none' && from.complete && from.naturalWidth
+      ? (from.currentSrc || from.src) : null;
+    return { thumb: thumb, full: full };
+  }
+
+  function layoutSideCover() {
+    var src = sideSource();
+    var side = state.side;
+    if (!side && !src.thumb && !src.full) return;
+    if (!side) {
+      var el = document.createElement('div');
+      el.className = 'bp-side-cover';
+      var pic = document.createElement('img');
+      pic.alt = '';
+      // Its proportions are known once it loads; a missing cover hides it.
+      pic.addEventListener('load', function() { if (state.side && state.side.img === pic) position(); });
+      pic.addEventListener('error', function() {
+        if (!state.side || state.side.img !== pic) return;
+        state.side.failed = true;
+        position();
+      });
+      el.appendChild(pic);
+      el.addEventListener('click', function(e) {
+        e.stopPropagation();
+        close();
+      });
+      document.querySelector('.app-wrapper').appendChild(el);
+      side = state.side = { el: el, img: pic, src: null, preview: null, failed: false };
+    }
+    // Thumbnail first, full size once it's loaded (no blank flash).
+    if (!side.preview) {
+      if (!side.src && (src.thumb || src.full)) {
+        side.src = src.thumb || src.full;
+        side.img.src = side.src;
+      }
+      if (src.full && side.src !== src.full && !side.loadingFull) {
+        side.loadingFull = true;
+        var pre = new Image();
+        pre.onload = function() {
+          if (state.side !== side || side.preview) return;
+          side.src = src.full;
+          side.failed = false;
+          side.img.src = src.full;
+        };
+        pre.src = src.full;
+      }
+    }
+
+    var img = side.img;
+    var aspect = img.naturalWidth ? img.naturalHeight / img.naturalWidth : 1.5;
+    aspect = Math.max(1, Math.min(1.8, aspect));
+    var vw = window.innerWidth;
+    var vh = window.innerHeight;
+    var pw = popover.offsetWidth;
+    var w = Math.floor(Math.min(SIDE_W, vw - 32 - pw - SIDE_GAP, (vh - 48) / aspect));
+    if (side.failed || w < SIDE_MIN) {
+      side.el.style.display = 'none';
+      popover.style.left = '';
+      return;
+    }
+    var h = w * aspect;
+    var shift = (w + SIDE_GAP) / 2;
+    popover.style.left = 'calc(50% + ' + shift + 'px)';
+    side.el.style.display = '';
+    setBox(side.el, {
+      left: vw / 2 + shift - pw / 2 - SIDE_GAP - w,
+      top: (vh - h) / 2,
+      width: w,
+      height: h
+    });
+  }
+
+  function removeSideCover() {
+    var side = state.side;
+    if (!side) return;
+    state.side = null;
+    side.el.style.pointerEvents = 'none';
+    side.el.classList.add('leaving');
+    setTimeout(function() { side.el.remove(); }, ZOOM_MS);
+  }
+
   // --- Description sizing (anchored grid popover) ---
-  // The popover is snapped to whole rows (at least two: the enlarged
-  // cover's height), so there's usually room to spare; the description
+  // The popover is snapped to whole rows (at least the enlarged cover's
+  // height: two or three), so there's usually room to spare; the description
   // grows into it, in whole lines, before any is left over (which is then
   // split above and below the content: .bp-snapped centers it).
   function descParts() {
@@ -396,7 +518,9 @@
     popover.classList.remove('arrow-right', 'bp-snapped');
     var descP = descParts();
     if (descP) resetDescription(descP);
-    if (mode !== 'anchored') return; // center/sheet are pure CSS
+    if (mode === 'center') layoutSideCover();
+    else removeSideCover();
+    if (mode !== 'anchored') return; // otherwise center/sheet are pure CSS
 
     var g = gridMetrics(state.anchor);
     var b = bounds(g);
@@ -438,8 +562,8 @@
       var maxRows = function(j) { return Math.floor((vh - EDGE - rowTop(j) + g.rowGap) / g.pitchY); };
       var jMin = Math.ceil((b.topLimit - g.card.top) / g.pitchY - 0.001);
       var j0 = Math.max(jMin, Math.round((rect.top - g.card.top) / g.pitchY));
-      // At least two rows: the same height as the enlarged cover.
-      var need = Math.max(2, Math.ceil((ph + g.rowGap) / g.pitchY - 0.001));
+      // At least as many rows as the enlarged cover is tall.
+      var need = Math.max(g.span, Math.ceil((ph + g.rowGap) / g.pitchY - 0.001));
       var j = j0;
       while (j > jMin && maxRows(j) < need) j--;
       var m = Math.min(need, maxRows(j));
@@ -514,7 +638,9 @@
     state.open = true;
     state.bookId = bookId;
     state.anchor = opts.anchor || null;
+    state.coverFrom = opts.coverFrom || opts.anchor || null;
     state.mode = null;
+    removeSideCover();
 
     content.innerHTML = '';
     content.appendChild(skeleton(opts.preview));
@@ -589,8 +715,10 @@
     state.requestId++;
     teardownPanel();
     zoomOut();
+    removeSideCover();
     state.open = false;
     state.anchor = null;
+    state.coverFrom = null;
     state.mode = null;
     state.bookId = null;
     popover.style.display = 'none';
@@ -665,6 +793,12 @@
     if (state.zoom && state.zoom.copy.tagName === 'IMG' && coverUrl) {
       state.zoom.preview = null;
       state.zoom.copy.src = coverUrl;
+    }
+    if (state.side && coverUrl) {
+      state.side.preview = null;
+      state.side.failed = false;
+      state.side.src = coverUrl;
+      state.side.img.src = coverUrl;
     }
     document.querySelectorAll('.book-cover[data-book-id="' + id + '"]').forEach(function(card) {
       card.dataset.title = panel.dataset.title;
@@ -1372,6 +1506,9 @@
   window.BookPopover = {
     open: open,
     close: close,
-    isOpenFor: function(anchor) { return state.open && !!anchor && state.anchor === anchor; }
+    isOpenFor: function(anchor) { return state.open && !!anchor && state.anchor === anchor; },
+    // How many covers square the enlarged cover will be for this grid
+    // cover (2 or 3), so the books page can scroll it into view first.
+    zoomSpan: function(anchor) { var g = gridMetrics(anchor); return g ? g.span : 2; }
   };
 })();

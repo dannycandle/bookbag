@@ -18,7 +18,7 @@ window.initBooksPage = function() {
     var sortDropdown = document.querySelector('.sort-dropdown');
     var sortPopover = document.querySelector('.sort-popover');
     var filtersToggleBtn = document.getElementById('mobile-filters-toggle');
-    var viewSwitch = document.getElementById('books-view-switch');
+    var viewToggle = document.getElementById('books-view-toggle');
     if (!grid || !wrapper || !spinner) return;
 
     var loading = false;
@@ -44,11 +44,11 @@ window.initBooksPage = function() {
 
     function applyView(view) {
       grid.classList.toggle('view-list', view === 'list');
-      if (viewSwitch) {
-        // The switch names (and shows the icon of) the view it goes to.
-        var target = view === 'list' ? viewSwitch.dataset.labelGrid : viewSwitch.dataset.labelList;
-        viewSwitch.setAttribute('aria-label', target);
-        viewSwitch.title = target;
+      if (viewToggle) {
+        viewToggle.dataset.view = view;
+        viewToggle.querySelectorAll('.view-toggle-btn').forEach(function(btn) {
+          btn.setAttribute('aria-pressed', btn.dataset.view === view ? 'true' : 'false');
+        });
       }
       localStorage.setItem(VIEW_KEY, view);
 
@@ -65,26 +65,31 @@ window.initBooksPage = function() {
     }
     applyView(viewFromUrl() || localStorage.getItem(VIEW_KEY) || 'grid');
 
-    if (viewSwitch) {
-      viewSwitch.addEventListener('click', function() {
-        applyView(grid.classList.contains('view-list') ? 'grid' : 'list');
+    if (viewToggle) {
+      viewToggle.addEventListener('click', function(e) {
+        var btn = e.target.closest('.view-toggle-btn');
+        if (btn && btn.dataset.view) applyView(btn.dataset.view);
       });
     }
 
-    // Sortable table-view column headers (Title/Author/Date Added) reuse
-    // the exact same currentSort/fetchFiltered/updateActiveOption flow as
-    // the Sort dropdown — delegated on grid since the header row (like
-    // every book row) gets replaced wholesale by fetchFiltered().
+    // List-view column headers: every column sorts. The first click uses
+    // the column's usual order (A–Z, newest, most progress...), each
+    // click after that reverses it. Same currentSort/fetchFiltered flow as
+    // the Sort menu; delegated on grid since the header row (like every
+    // book row) gets replaced wholesale by fetchFiltered().
     grid.addEventListener('click', function(e) {
-      var headerBtn = e.target.closest('.books-grid-header-title, .books-grid-header-author, .books-grid-header-date');
+      var headerBtn = e.target.closest('.col-sort');
       if (!headerBtn) return;
-      var ascSort = headerBtn.dataset.sortAsc;
-      var descSort = headerBtn.dataset.sortDesc;
-      currentSort = currentSort === ascSort ? descSort : ascSort;
+      var first = headerBtn.dataset.sortFirst;
+      var second = headerBtn.dataset.sortSecond;
+      currentSort = currentSort === first ? second : first;
       if (sortDropdown) sortDropdown.dataset.currentSort = currentSort;
       updateActiveOption();
       fetchFiltered();
     });
+
+    initListColumns(grid);
+    var selection = initSelection(grid);
 
     // --- Infinite Scroll ---
     function loadMore(callback) {
@@ -104,6 +109,7 @@ window.initBooksPage = function() {
           newGrid.querySelectorAll('.book-cover').forEach(function(cover) {
             grid.appendChild(cover);
           });
+          selection.sync();
 
           var newNext = newGrid.dataset.nextUrl;
           if (newNext) {
@@ -229,8 +235,9 @@ window.initBooksPage = function() {
 
             // The header row (like every book row) was just replaced by
             // the innerHTML swap above — re-mark whichever column is
-            // active on the fresh DOM.
+            // active on the fresh DOM, and which books are checked.
             updateActiveOption();
+            selection.sync();
 
             grid.style.opacity = '1';
             setTimeout(function() { grid.style.transition = ''; }, 150);
@@ -480,10 +487,13 @@ window.initBooksPage = function() {
         // reusing activeArrow (derived from the matching .sort-option's own
         // data-dir above) rather than assuming asc=up/desc=down, so the
         // header arrow always agrees with the Sort dropdown's own label.
-        grid.querySelectorAll('.books-grid-header-cell[data-sort-asc]').forEach(function(cell) {
-          var arrowEl = cell.querySelector('.sort-arrow');
-          var isActive = cell.dataset.sortAsc === currentSort || cell.dataset.sortDesc === currentSort;
+        grid.querySelectorAll('.col-sort').forEach(function(btn) {
+          var cell = btn.closest('.books-grid-header-cell');
+          var arrowEl = btn.querySelector('.sort-arrow');
+          var isActive = btn.dataset.sortFirst === currentSort || btn.dataset.sortSecond === currentSort;
           cell.classList.toggle('sort-active', isActive);
+          if (isActive) cell.setAttribute('aria-sort', activeArrow === '↑' ? 'ascending' : 'descending');
+          else cell.removeAttribute('aria-sort');
           if (arrowEl) arrowEl.textContent = isActive ? activeArrow : '';
         });
       };
@@ -546,8 +556,9 @@ window.initBooksPage = function() {
     var grid = document.querySelector('.books-grid');
     if (!grid || !window.BookPopover) return;
 
-    // Scroll just enough that the enlarged cover (a two-by-two block of
-    // the grid, growing down from the cover or up from it — see
+    // Scroll just enough that the enlarged cover (a two-by-two or
+    // three-by-three block of the grid, growing down from the cover or up
+    // from it — see
     // book-popover.js zoomTarget) fits on screen, so it lines up exactly
     // with the rows it covers.
     function scrollToCover(cover, callback) {
@@ -558,7 +569,8 @@ window.initBooksPage = function() {
       var visual = cover.querySelector('img, .book-cover-fallback');
       var rect = visual ? visual.getBoundingClientRect() : card;
       var rowGap = parseFloat(getComputedStyle(grid).rowGap) || 0;
-      var blockH = rect.height + card.height + rowGap;
+      var span = window.BookPopover.zoomSpan ? window.BookPopover.zoomSpan(cover) : 2;
+      var blockH = rect.height + (span - 1) * (card.height + rowGap);
       var wr = wrapper.getBoundingClientRect();
       // The enlarged cover (and the popover beside it) stay below the
       // action bar (book-popover.js topLimit), so count only the area
@@ -615,6 +627,8 @@ window.initBooksPage = function() {
 
     // Event delegation - works for covers loaded by infinite scroll too
     grid.addEventListener('click', function(e) {
+      // The checkbox column selects; it doesn't open the book.
+      if (e.target.closest('.book-row-select')) return;
       var cover = e.target.closest('.book-cover');
       if (!cover || !cover.dataset.bookId) return;
       e.stopPropagation();
@@ -623,7 +637,10 @@ window.initBooksPage = function() {
         return;
       }
       var opts = {
-        preview: { title: cover.dataset.title, author: cover.dataset.author }
+        preview: { title: cover.dataset.title, author: cover.dataset.author },
+        // List view: shown beside the popover straight away, from the
+        // row's thumbnail, while the full cover loads.
+        coverFrom: cover
       };
       if (window.innerWidth <= 700 || grid.classList.contains('view-list')) {
         window.BookPopover.open(cover.dataset.bookId, opts);
@@ -745,6 +762,303 @@ window.initBooksPage = function() {
     }
   });
 
+
+  // --- List view columns ---
+  // Which columns are shown and how wide they are (books_columns.html
+  // lists them; the Columns menu in the action bar picks them). Saved on
+  // this device. The table always fills the width, like the grid: until a
+  // column is resized, Title and Author share the spare width; after
+  // that, every column keeps its share (a column twice as wide as another
+  // stays twice as wide as the window changes). Only when the columns
+  // don't fit at their saved widths does the table scroll sideways.
+  // Applied as a <style> (grid track list plus rules hiding the other
+  // columns), so rows added later by infinite scroll or a new search
+  // follow it with no extra work.
+  function initListColumns(grid) {
+    var KEY = 'bookbag.listColumns';
+    var MIN_W = 56;
+    var MAX_W = 800;
+    var GAP = 12;
+    var chooser = document.getElementById('columns-dropdown');
+    var inputs = chooser ? Array.prototype.slice.call(chooser.querySelectorAll('input[data-col]')) : [];
+    // The checkbox and cover columns have fixed widths; the rest come
+    // from books_columns.html.
+    var defs = inputs.filter(function(i) { return i.dataset.col !== 'select' && i.dataset.col !== 'cover'; }).map(function(i) {
+      return { key: i.dataset.col, width: parseInt(i.dataset.width, 10) || 140, shown: i.defaultChecked, fixed: i.disabled };
+    });
+    if (!defs.length) return {};
+
+    var state = { cols: {}, widths: {} };
+    try {
+      var saved = JSON.parse(localStorage.getItem(KEY) || 'null');
+      if (saved && typeof saved === 'object') {
+        state.cols = saved.cols && typeof saved.cols === 'object' ? saved.cols : {};
+        state.widths = saved.widths && typeof saved.widths === 'object' ? saved.widths : {};
+      }
+    } catch (e) {}
+
+    function save() {
+      try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {}
+    }
+
+    function isShown(key) {
+      if (key === 'title') return true;
+      if (key in state.cols) return !!state.cols[key];
+      if (key === 'select' || key === 'cover') return true;
+      var def = defs.filter(function(d) { return d.key === key; })[0];
+      return def ? def.shown : false;
+    }
+
+    function clampWidth(w) { return Math.max(MIN_W, Math.min(MAX_W, w)); }
+
+    var styleEl = document.getElementById('books-columns-style');
+    if (!styleEl) {
+      styleEl = document.createElement('style');
+      styleEl.id = 'books-columns-style';
+      document.head.appendChild(styleEl);
+    }
+
+    function render() {
+      var frozen = Object.keys(state.widths).length > 0;
+      var tracks = [];
+      var hidden = [];
+      var min = 32; // the rows' side padding
+      var count = 0;
+      function add(track, width) { tracks.push(track); min += width; count++; }
+      if (isShown('select')) add('28px', 28); else hidden.push('select');
+      if (isShown('cover')) add('44px', 44); else hidden.push('cover');
+      defs.forEach(function(d) {
+        if (!isShown(d.key)) { hidden.push(d.key); return; }
+        var w = clampWidth(state.widths[d.key] || d.width);
+        // At least its width; any spare width shared in proportion to it
+        // (or, before any resizing, to Title and Author only).
+        if (frozen) add('minmax(' + w + 'px, ' + w + 'fr)', w);
+        else if (d.key === 'title') add('minmax(' + w + 'px, 2.2fr)', w);
+        else if (d.key === 'author') add('minmax(' + w + 'px, 1.4fr)', w);
+        else add(w + 'px', w);
+      });
+      min += GAP * (count - 1);
+      var css = '@media (min-width: 701px) {\n' +
+        '  .books-grid.view-list { --table-columns: ' + tracks.join(' ') + ' !important; --table-min: ' + min + 'px; }\n';
+      if (hidden.length) {
+        var selectors = hidden.map(function(k) {
+          return '.books-grid.view-list [data-col="' + k + '"]';
+        });
+        // The cover in each row is the image itself (or the stand-in shown
+        // when it fails to load), which has no data-col.
+        if (hidden.indexOf('cover') !== -1) {
+          selectors.push('.books-grid.view-list .book-cover > img',
+                         '.books-grid.view-list .book-cover > .book-cover-fallback');
+        }
+        css += '  ' + selectors.join(',\n  ') + ' { display: none !important; }\n';
+      }
+      styleEl.textContent = css + '}\n';
+      inputs.forEach(function(i) { i.checked = isShown(i.dataset.col); });
+    }
+    render();
+
+    if (chooser) {
+      chooser.addEventListener('change', function(e) {
+        var input = e.target.closest('input[data-col]');
+        if (!input || input.disabled) return;
+        state.cols[input.dataset.col] = input.checked;
+        save();
+        render();
+      });
+      var reset = chooser.querySelector('.columns-reset');
+      if (reset) reset.addEventListener('click', function() {
+        state = { cols: {}, widths: {} };
+        save();
+        render();
+      });
+    }
+
+    // --- Resizing: drag a column's right edge, arrow keys on it, or
+    // double-click it to fit the column to its contents. ---
+    function headerCell(key) { return grid.querySelector('.books-grid-header [data-col="' + key + '"]'); }
+
+    function shownKeys() { return defs.filter(function(d) { return isShown(d.key); }).map(function(d) { return d.key; }); }
+
+    // The on-screen width of every shown column, taken when a resize
+    // starts; each step of it is worked out from this.
+    function snapshot() {
+      var widths = {};
+      shownKeys().forEach(function(key) {
+        var cell = headerCell(key);
+        widths[key] = cell ? cell.getBoundingClientRect().width : clampWidth(state.widths[key] || 140);
+      });
+      return {
+        widths: widths,
+        // The table fills the width exactly (rather than overflowing it).
+        fits: grid.scrollWidth <= grid.clientWidth + 1
+      };
+    }
+
+    // Grows (or shrinks) a column by `delta` px from the snapshot. While
+    // the table fits the window, the column to its right gives up (or
+    // takes) the same width, so the edge follows the pointer and the
+    // table still fills the width. When it already overflows, or for the
+    // last column, the column alone changes and the table grows or
+    // shrinks (scrolling sideways when wider than the window).
+    function resize(key, delta, snap) {
+      var keys = shownKeys();
+      var i = keys.indexOf(key);
+      var next = keys[i + 1];
+      var widths = {};
+      keys.forEach(function(k) { widths[k] = snap.widths[k]; });
+      if (snap.fits && next) {
+        delta = Math.max(MIN_W - widths[key], Math.min(delta, widths[next] - MIN_W));
+        widths[next] -= delta;
+      }
+      widths[key] = Math.max(MIN_W, widths[key] + delta);
+      // Rounded down to 0.1px so the widths never add up to more than the
+      // room there is (which would scroll the table by a hair).
+      keys.forEach(function(k) { state.widths[k] = Math.floor(widths[k] * 10) / 10; });
+      render();
+    }
+
+    function fitWidth(key) {
+      var widest = 0;
+      var label = headerCell(key);
+      var btn = label && label.querySelector('.col-sort');
+      if (btn) widest = btn.scrollWidth + 16; // room for a sort arrow
+      grid.querySelectorAll('.book-cover [data-col="' + key + '"]').forEach(function(cell) {
+        widest = Math.max(widest, cell.scrollWidth + 2);
+      });
+      return Math.max(MIN_W, Math.min(widest, 600));
+    }
+
+    grid.addEventListener('pointerdown', function(e) {
+      var handle = e.target.closest('.col-resize');
+      if (!handle || e.button !== 0) return;
+      e.preventDefault();
+      var key = handle.parentElement.dataset.col;
+      var snap = snapshot();
+      var startX = e.clientX;
+      handle.setPointerCapture(e.pointerId);
+      handle.classList.add('dragging');
+      document.body.classList.add('col-resizing');
+      function move(ev) { resize(key, ev.clientX - startX, snap); }
+      function end() {
+        handle.removeEventListener('pointermove', move);
+        handle.removeEventListener('pointerup', end);
+        handle.removeEventListener('pointercancel', end);
+        handle.classList.remove('dragging');
+        document.body.classList.remove('col-resizing');
+        save();
+      }
+      handle.addEventListener('pointermove', move);
+      handle.addEventListener('pointerup', end);
+      handle.addEventListener('pointercancel', end);
+    });
+
+    grid.addEventListener('dblclick', function(e) {
+      var handle = e.target.closest('.col-resize');
+      if (!handle) return;
+      var key = handle.parentElement.dataset.col;
+      var snap = snapshot();
+      resize(key, fitWidth(key) - snap.widths[key], snap);
+      save();
+    });
+
+    grid.addEventListener('keydown', function(e) {
+      var handle = e.target.closest('.col-resize');
+      if (!handle || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
+      e.preventDefault();
+      var step = (e.shiftKey ? 48 : 16) * (e.key === 'ArrowLeft' ? -1 : 1);
+      resize(handle.parentElement.dataset.col, step, snapshot());
+      save();
+    });
+
+    return { render: render };
+  }
+
+  // --- Selecting books (list view checkboxes) ---
+  // Selected books are remembered by id while on this page, so they stay
+  // checked through a new sort, filter or search and as more rows load.
+  // Shift-click checks or unchecks the whole run from the last one
+  // clicked. The header checkbox covers the rows loaded so far. The
+  // action bar shows how many are selected, with a button to clear.
+  function initSelection(grid) {
+    var selected = new Set();
+    var pill = document.getElementById('selection-pill');
+    var countEl = pill && pill.querySelector('.selection-count');
+    var lastRow = null;
+    var shiftHeld = false;
+
+    function rows() { return Array.prototype.slice.call(grid.querySelectorAll('.book-cover[data-book-id]')); }
+
+    function sync() {
+      var all = rows();
+      var onPage = 0;
+      all.forEach(function(row) {
+        var on = selected.has(row.dataset.bookId);
+        var cb = row.querySelector('.book-select');
+        if (cb) cb.checked = on;
+        row.classList.toggle('is-selected', on);
+        if (on) onPage++;
+      });
+      var head = grid.querySelector('.book-select-all');
+      if (head) {
+        head.checked = all.length > 0 && onPage === all.length;
+        head.indeterminate = onPage > 0 && onPage < all.length;
+      }
+      if (pill) {
+        pill.hidden = selected.size === 0;
+        if (countEl) {
+          countEl.textContent = selected.size === 1
+            ? pill.dataset.labelOne
+            : (pill.dataset.labelMany || '{n} selected').replace('{n}', selected.size);
+        }
+      }
+    }
+
+    // The click that toggles a checkbox carries the Shift key; the change
+    // event that follows doesn't.
+    grid.addEventListener('click', function(e) {
+      if (e.target.closest('.book-row-select')) shiftHeld = e.shiftKey;
+    }, true);
+
+    grid.addEventListener('change', function(e) {
+      if (e.target.classList.contains('book-select-all')) {
+        var on = e.target.checked;
+        rows().forEach(function(row) {
+          if (on) selected.add(row.dataset.bookId); else selected.delete(row.dataset.bookId);
+        });
+        lastRow = null;
+        sync();
+        return;
+      }
+      if (!e.target.classList.contains('book-select')) return;
+      var row = e.target.closest('.book-cover');
+      var on2 = e.target.checked;
+      var all = rows();
+      var targets = [row];
+      if (shiftHeld && lastRow && lastRow.isConnected) {
+        var a = all.indexOf(lastRow);
+        var b = all.indexOf(row);
+        if (a !== -1 && b !== -1) targets = all.slice(Math.min(a, b), Math.max(a, b) + 1);
+      }
+      targets.forEach(function(r) {
+        if (on2) selected.add(r.dataset.bookId); else selected.delete(r.dataset.bookId);
+      });
+      lastRow = row;
+      shiftHeld = false;
+      sync();
+    });
+
+    if (pill) {
+      var clear = pill.querySelector('.selection-clear');
+      if (clear) clear.addEventListener('click', function() {
+        selected.clear();
+        lastRow = null;
+        sync();
+      });
+    }
+
+    sync();
+    return { sync: sync, ids: function() { return Array.from(selected); } };
+  }
 
   // --- Cleanup function (called before AJAX page swap) ---
   return function destroyBooksPage() {

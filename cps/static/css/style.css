@@ -1291,6 +1291,10 @@ summary {
     cursor: pointer;
 }
 
+.sort-option[hidden] {
+    display: none !important;
+}
+
 .sort-option {
     display:flex;
     justify-content: left;
@@ -1475,6 +1479,16 @@ details[open] .sort-popover {
 
 .view-options-dropdown {
     position: relative;
+}
+
+/* Whole-pixel line height for the action bar's buttons: their sizes are
+   worked out from it (1lh), and with the font's natural ~19.4px they came
+   out fractional (31.4px), so an 18px icon couldn't sit exactly in the
+   middle and got rounded half a pixel to one side. 20px makes the round
+   buttons exactly 32px (26px inside the view toggle). */
+.action-bar :is(.sort-button, .search-form),
+#books-view-toggle {
+    line-height: 20px;
 }
 
 /* Icon-only action bar buttons (filters, view switch, cover size, upload,
@@ -2117,14 +2131,178 @@ details[open] .upload-popover {
     color: rgb(var(--surface-rgb));
 }
 
-/* Grid/list switch: shows the icon of the view it switches to. */
-.view-switch-to-grid,
-body:has(.books-grid.view-list) .view-switch-to-list {
+/* Grid/list toggle in the action bar: the same sliding-thumb control as
+   the profile menu's light/dark switch, sized to the pills beside it.
+   books-page.js sets data-view on the group. */
+#books-view-toggle {
+    --vt-btn: calc(1lh + 6px);
+    position: relative;
+    box-sizing: border-box;
+    height: calc(1lh + 12px);
+    transition: background-color 0.2s, box-shadow 0.2s;
+}
+
+#books-view-toggle::before {
+    content: '';
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: var(--vt-btn);
+    height: var(--vt-btn);
+    border-radius: 50%;
+    background-color: var(--text);
+    transition: transform 0.2s ease, background-color 0.2s;
+}
+
+#books-view-toggle[data-view="list"]::before {
+    transform: translateX(calc(var(--vt-btn) + 2px));
+}
+
+#books-view-toggle .view-toggle-btn {
+    position: relative;
+    box-sizing: border-box;
+    padding: 0; /* the browser's default side padding made each button
+                   wider than the thumb, pushing the icon off its center */
+    font: inherit; /* so 1lh matches the group's (and the thumb's) */
+    width: var(--vt-btn);
+    height: var(--vt-btn);
+}
+
+#books-view-toggle .view-toggle-btn[aria-pressed="true"] {
+    background-color: transparent;
+    color: rgb(var(--surface-rgb));
+}
+
+/* At the top it sits clear on the theme color like the other buttons:
+   the thumb in the contrast ink, the chosen icon cut out of it. */
+.action-bar.at-top #books-view-toggle {
+    background-color: transparent;
+    box-shadow: none;
+    backdrop-filter: none;
+}
+
+.action-bar.at-top #books-view-toggle::before {
+    background-color: var(--chrome-ink);
+}
+
+.action-bar.at-top #books-view-toggle .view-toggle-btn {
+    color: color-mix(in srgb, var(--chrome-ink) 70%, transparent);
+}
+
+.action-bar.at-top #books-view-toggle .view-toggle-btn:hover {
+    color: var(--chrome-ink);
+}
+
+.action-bar.at-top #books-view-toggle .view-toggle-btn[aria-pressed="true"] {
+    color: var(--primary);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #books-view-toggle::before { transition: none; }
+}
+
+/* Columns chooser (list view on wider screens; the cover size takes its
+   place in grid view). */
+.columns-dropdown {
     display: none;
 }
 
-body:has(.books-grid.view-list) .view-switch-to-grid {
-    display: block;
+@media (min-width: 701px) {
+    body:has(.books-grid.view-list) .columns-dropdown {
+        display: block;
+    }
+}
+
+.columns-popover {
+    gap: 2px;
+    min-width: 190px;
+}
+
+.columns-popover-title {
+    font-size: 0.75rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: rgba(var(--border-tint-rgb), 0.55);
+    padding: 0 6px 6px;
+}
+
+.columns-option {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 5px 6px;
+    border-radius: 8px;
+    font-size: 0.9rem;
+    color: var(--text);
+    cursor: pointer;
+}
+
+.columns-option:hover {
+    background-color: rgba(var(--border-tint-rgb), 0.06);
+}
+
+.columns-option input {
+    margin: 0;
+    accent-color: var(--text);
+}
+
+.columns-option:has(input:disabled) {
+    opacity: 0.55;
+    cursor: default;
+}
+
+.columns-reset {
+    margin-top: 6px;
+    padding: 7px 6px 2px;
+    border: none;
+    border-top: 1px solid rgba(var(--border-tint-rgb), 0.1);
+    background: none;
+    font: inherit;
+    font-size: 0.85rem;
+    color: rgba(var(--border-tint-rgb), 0.7);
+    text-align: left;
+    cursor: pointer;
+}
+
+.columns-reset:hover {
+    color: var(--text);
+}
+
+/* "3 selected  ×" while books are checked in the list view. */
+.selection-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    cursor: default;
+    white-space: nowrap;
+}
+
+.selection-pill[hidden] {
+    display: none;
+}
+
+.selection-clear {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    margin-right: -8px;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+}
+
+.action-bar.at-top .selection-clear {
+    margin-right: 0;
+}
+
+.selection-clear:hover {
+    background-color: color-mix(in srgb, currentColor 14%, transparent);
 }
 
 /* Cover size: icon + slider as one pill in the bar (a .sort-button, so it
@@ -2174,9 +2352,9 @@ body:has(.books-grid.view-list) #cover-size-option {
     display: none;
 }
 
-/* Per-book table-column text, hidden in grid (card) view */
-.book-row-title, .book-row-author, .book-row-series,
-.book-row-rating, .book-row-format, .book-row-date {
+/* Per-book table cells and checkboxes, hidden in grid (card) view */
+.book-row-cell,
+.book-row-select {
     display: none;
 }
 
@@ -2184,30 +2362,43 @@ body:has(.books-grid.view-list) #cover-size-option {
     display: none;
 }
 
-/* Full-width Excel-style table on desktop. Title/Author absorb the
-   leftover width (minmax + fr), everything else stays fixed so the
-   table doesn't end up narrow/centered like the admin book table. */
+/* Full-width table on desktop. The columns (which are shown, and their
+   widths) come from books-page.js as --table-columns, with --table-min
+   the width they need: narrower windows scroll the table sideways. */
 .books-grid.view-list {
     display: flex;
     flex-direction: column;
     gap: 0;
-    --table-columns: 44px minmax(160px, 2.2fr) minmax(120px, 1.4fr) minmax(90px, 1fr) 90px 80px 120px;
+    --table-columns: 28px 44px minmax(160px, 2.2fr) minmax(120px, 1.4fr) 170px 90px 130px 130px 130px 110px;
     background-color: rgba(var(--surface-rgb), 0.9);
     backdrop-filter: blur(10px);
     border-radius: 20px;
     padding: 4px 0;
+    overflow-x: auto;
+    /* Full height, so the page scrolls it under the action bar like the
+       grid (with its blank space above and below). Without this the
+       sideways scrolling above lets the page squeeze it into the space
+       between the bars, scrolling inside itself. */
+    flex-shrink: 0;
 }
 
 .books-grid.view-list .book-cover:last-of-type {
     border-bottom: none;
 }
 
-.books-grid.view-list .books-grid-header {
+.books-grid.view-list .books-grid-header,
+.books-grid.view-list .book-cover {
     display: grid;
     grid-template-columns: var(--table-columns);
     align-items: center;
     gap: 12px;
+    box-sizing: border-box;
+    width: 100%;
+    min-width: var(--table-min, 0);
     padding: 8px 16px;
+}
+
+.books-grid.view-list .books-grid-header {
     font-size: 0.75rem;
     font-weight: 600;
     color: rgba(var(--border-tint-rgb), 0.55);
@@ -2217,31 +2408,38 @@ body:has(.books-grid.view-list) #cover-size-option {
 }
 
 .books-grid-header-cell {
-    background: none;
-    border: none;
-    padding: 0;
-    margin: 0;
-    font: inherit;
-    color: inherit;
-    text-align: left;
-    text-transform: inherit;
-    letter-spacing: inherit;
-    cursor: default;
+    position: relative;
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    height: 100%;
 }
 
-.books-grid-header-title,
-.books-grid-header-author,
-.books-grid-header-date {
+.col-sort {
     display: flex;
     align-items: center;
     gap: 4px;
+    min-width: 0;
+    max-width: 100%;
+    padding: 2px 0;
+    border: none;
+    background: none;
+    font: inherit;
+    color: inherit;
+    text-transform: inherit;
+    letter-spacing: inherit;
+    text-align: left;
     cursor: pointer;
 }
 
-.books-grid-header-title:hover,
-.books-grid-header-author:hover,
-.books-grid-header-date:hover,
-.books-grid-header-cell.sort-active {
+.col-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.col-sort:hover,
+.books-grid-header-cell.sort-active .col-sort {
     color: var(--text);
 }
 
@@ -2249,15 +2447,81 @@ body:has(.books-grid.view-list) #cover-size-option {
     font-size: 0.7rem;
 }
 
+/* Drag handle on each column's right edge, centered in the gap. */
+.col-resize {
+    position: absolute;
+    top: -8px;
+    bottom: -8px;
+    right: -11px;
+    width: 10px;
+    cursor: col-resize;
+    touch-action: none;
+    z-index: 1;
+}
+
+.col-resize::after {
+    content: '';
+    position: absolute;
+    top: 9px;
+    bottom: 9px;
+    left: 4px;
+    width: 2px;
+    border-radius: 1px;
+    background-color: rgba(var(--border-tint-rgb), 0.12);
+    transition: background-color 0.15s;
+}
+
+.col-resize:hover::after,
+.col-resize:focus-visible::after,
+.col-resize.dragging::after {
+    background-color: var(--text);
+}
+
+.col-resize:focus-visible {
+    outline: none;
+}
+
+body.col-resizing,
+body.col-resizing * {
+    cursor: col-resize !important;
+    user-select: none;
+}
+
 .books-grid.view-list .book-cover {
-    display: grid;
-    grid-template-columns: var(--table-columns);
-    align-items: center;
-    gap: 12px;
-    width: 100%;
-    padding: 8px 16px;
     text-align: left;
     border-bottom: 1px solid rgba(var(--border-tint-rgb), 0.08);
+}
+
+.books-grid.view-list .book-cover.is-selected {
+    background-color: rgba(var(--border-tint-rgb), 0.07);
+}
+
+/* Checkbox column */
+.books-grid.view-list .book-row-select,
+.books-grid-header-select {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    align-self: stretch;
+    margin: -8px 0;
+    cursor: pointer;
+}
+
+/* The header's check-all box: centered in the row like the cells beside
+   it (not the rows' taller click area, which would sit it 8px high). */
+.books-grid.view-list .books-grid-header-select {
+    align-self: center;
+    height: auto;
+    margin: 0;
+}
+
+.book-select,
+.book-select-all {
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    accent-color: var(--text);
+    cursor: pointer;
 }
 
 .books-grid.view-list .book-cover img,
@@ -2281,15 +2545,11 @@ body:has(.books-grid.view-list) #cover-size-option {
     display: none;
 }
 
-.books-grid.view-list .book-row-title,
-.books-grid.view-list .book-row-author,
-.books-grid.view-list .book-row-series,
-.books-grid.view-list .book-row-rating,
-.books-grid.view-list .book-row-format,
-.books-grid.view-list .book-row-date {
+.books-grid.view-list .book-row-cell {
     display: block;
+    min-width: 0;
     font-size: 0.85rem;
-    color: var(--text);
+    color: rgba(var(--border-tint-rgb), 0.75);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -2297,14 +2557,33 @@ body:has(.books-grid.view-list) #cover-size-option {
 
 .books-grid.view-list .book-row-title {
     font-weight: 600;
+    color: var(--text);
 }
 
-.books-grid.view-list .book-row-author,
-.books-grid.view-list .book-row-series,
-.books-grid.view-list .book-row-rating,
-.books-grid.view-list .book-row-format,
-.books-grid.view-list .book-row-date {
-    color: rgba(var(--border-tint-rgb), 0.75);
+/* Progress: a short bar and the percentage. */
+.books-grid.view-list .book-row-progress {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.row-progress-bar {
+    flex: 1 1 auto;
+    max-width: 64px;
+    height: 4px;
+    border-radius: 2px;
+    background-color: rgba(var(--border-tint-rgb), 0.14);
+    overflow: hidden;
+}
+
+.row-progress-bar > span {
+    display: block;
+    height: 100%;
+    background-color: var(--text);
+}
+
+.row-progress-pct {
+    font-variant-numeric: tabular-nums;
 }
 
 .books-loading {
@@ -2989,6 +3268,38 @@ body.discover .app-wrapper {
 
 .bp-zoom-cover > .book-cover-fallback {
     display: flex;
+}
+
+/* The cover beside the centered popover (list view etc.; book-popover.js
+   layoutSideCover places it). Fades in with the popover. */
+.bp-side-cover {
+    position: fixed;
+    z-index: 60;
+    overflow: hidden;
+    border-radius: 10px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+    animation: bp-side-in 0.18s cubic-bezier(0.2, 0.8, 0.2, 1);
+    transition: opacity 0.22s;
+}
+
+.bp-side-cover > img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.bp-side-cover.leaving {
+    opacity: 0;
+}
+
+@keyframes bp-side-in {
+    from { opacity: 0; transform: translateX(12px) scale(0.97); }
+    to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .bp-side-cover { animation: none; }
 }
 
 .bp-zoom-source img,
@@ -6176,6 +6487,7 @@ select.setting-input {
         background-color: transparent;
         backdrop-filter: none;
         border-radius: 0;
+        overflow-x: visible;
     }
     .books-grid.view-list .books-grid-header {
         display: none;
@@ -6193,6 +6505,7 @@ select.setting-input {
         grid-template-rows: auto auto 1fr;
         column-gap: 10px;
         row-gap: 2px;
+        min-width: 0;
         padding: 10px 4px;
     }
     .books-grid.view-list .book-cover img,
@@ -6210,11 +6523,13 @@ select.setting-input {
         grid-column: 2;
         grid-row: 2;
     }
-    .books-grid.view-list .book-row-series,
-    .books-grid.view-list .book-row-rating,
-    .books-grid.view-list .book-row-format,
-    .books-grid.view-list .book-row-date {
+    .books-grid.view-list .book-row-cell:not(.book-row-title):not(.book-row-author),
+    .books-grid.view-list .book-row-select {
         display: none;
+    }
+    .books-grid.view-list .book-row-title,
+    .books-grid.view-list .book-row-author {
+        display: block;
     }
 
     /* Search: always visible as a collapsed circular icon in the action bar; tapping it expands to a full bar (books-page.js) */
@@ -7025,6 +7340,7 @@ body.audio-player-br .fab-button {
 [data-theme="dark"] .sort-popover,
 [data-theme="dark"] .filter-options-popover,
 [data-theme="dark"] .upload-popover,
+[data-theme="dark"] .view-options-popover,
 [data-theme="dark"] .user-popover-menu,
 [data-theme="dark"] .detail-icon-popover,
 [data-theme="dark"] .shelf-menu-popover,
@@ -7042,6 +7358,7 @@ body.audio-player-br .fab-button {
    buttons filled with the near-black theme color. */
 [data-theme="dark"] .action-bar:not(.at-top) .sort-button,
 [data-theme="dark"] .action-bar:not(.at-top) .search-form,
+[data-theme="dark"] .action-bar:not(.at-top) #books-view-toggle,
 [data-theme="dark"] .page-close-btn,
 [data-theme="dark"] .btn-primary,
 [data-theme="dark"] .upload-choose {

@@ -1,0 +1,27 @@
+{#- The books list view's columns, shared by the table header, the rows and
+    the column chooser (index.html imports this file). One entry per
+    column, in display order:
+      key        names the column (data-col on its cells; saved choices use it)
+      label      header text
+      first      sort applied on the first click of the header
+      second     the reverse sort (each click after that toggles)
+      width      starting width in px (title and author also share any
+                 spare width until a column is resized)
+      shown      visible until the reader changes the columns
+    Every sort here exists in web.py get_sort_function, and has a
+    .sort-option in index.html so the Sort pill can name it. -#}
+{%- set columns = [
+  {'key': 'title', 'label': _('Title'), 'first': 'abc', 'second': 'zyx', 'width': 260, 'shown': true},
+  {'key': 'author', 'label': _('Author'), 'first': 'authaz', 'second': 'authza', 'width': 180, 'shown': true},
+  {'key': 'series', 'label': _('Series'), 'first': 'seriesaz', 'second': 'seriesza', 'width': 170, 'shown': true},
+  {'key': 'rating', 'label': _('Rating'), 'first': 'ratingdesc', 'second': 'ratingasc', 'width': 90, 'shown': true},
+  {'key': 'progress', 'label': _('Progress'), 'first': 'progdesc', 'second': 'progasc', 'width': 130, 'shown': true},
+  {'key': 'lastread', 'label': _('Last Read'), 'first': 'recent', 'second': 'recentasc', 'width': 130, 'shown': true},
+  {'key': 'added', 'label': _('Date Added'), 'first': 'new', 'second': 'old', 'width': 130, 'shown': true},
+  {'key': 'published', 'label': _('Published'), 'first': 'pubnew', 'second': 'pubold', 'width': 130, 'shown': false},
+  {'key': 'format', 'label': _('Format'), 'first': 'formataz', 'second': 'formatza', 'width': 110, 'shown': true},
+  {'key': 'size', 'label': _('Size'), 'first': 'sizedesc', 'second': 'sizeasc', 'width': 90, 'shown': false},
+  {'key': 'publisher', 'label': _('Publisher'), 'first': 'publisheraz', 'second': 'publisherza', 'width': 160, 'shown': false},
+  {'key': 'language', 'label': _('Language'), 'first': 'languageaz', 'second': 'languageza', 'width': 120, 'shown': false},
+  {'key': 'tags', 'label': _('Tags'), 'first': 'tagsaz', 'second': 'tagsza', 'width': 220, 'shown': false},
+] -%}

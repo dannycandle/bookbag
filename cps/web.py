@@ -36,7 +36,7 @@ from flask_babel import get_locale
 from .cw_login import login_user, logout_user, current_user
 from flask_limiter import RateLimitExceeded
 from flask_limiter.util import get_remote_address
-from sqlalchemy import Integer
+from sqlalchemy import Integer, select
 from sqlalchemy.exc import IntegrityError, InvalidRequestError, OperationalError
 from sqlalchemy.sql.expression import text, func, false, true, not_, and_, or_, case
 from sqlalchemy.orm.attributes import flag_modified
@@ -266,7 +266,48 @@ def query_char_list(data_colum, db_link):
     return results
 
 
-def get_sort_function(sort_param, data, default='new'):
+def _per_book(aggregate, *where):
+    """A per-book value from a linked table (lowest tag name, rating...),
+    for ordering the books query by it."""
+    return select(aggregate).where(*where).correlate(db.Books).scalar_subquery()
+
+
+def _column_sort(sort_param):
+    """Sorts for the list view's column headers. Books without a value come
+    last in both directions; ties go by title."""
+    keys = {
+        'series': lambda: db.Series.name,
+        'rating': lambda: _per_book(func.max(db.Ratings.rating),
+                                    db.Ratings.id == db.books_ratings_link.c.rating,
+                                    db.books_ratings_link.c.book == db.Books.id),
+        'format': lambda: _per_book(func.min(db.Data.format), db.Data.book == db.Books.id),
+        'size': lambda: _per_book(func.sum(db.Data.uncompressed_size), db.Data.book == db.Books.id),
+        'publisher': lambda: _per_book(func.min(db.Publishers.name),
+                                       db.Publishers.id == db.books_publishers_link.c.publisher,
+                                       db.books_publishers_link.c.book == db.Books.id),
+        'language': lambda: _per_book(func.min(db.Languages.lang_code),
+                                      db.Languages.id == db.books_languages_link.c.lang_code,
+                                      db.books_languages_link.c.book == db.Books.id),
+        'tags': lambda: _per_book(func.min(db.Tags.name),
+                                  db.Tags.id == db.books_tags_link.c.tag,
+                                  db.books_tags_link.c.book == db.Books.id),
+    }
+    # Text columns sort az/za, numbers asc/desc ("seriesasc" is taken: the
+    # older by-series-index sort).
+    numeric = ('rating', 'size')
+    for key, value in keys.items():
+        suffixes = (('asc', False), ('desc', True)) if key in numeric else (('az', False), ('za', True))
+        for suffix, descending in suffixes:
+            if sort_param == key + suffix:
+                col = value()
+                order = [col.desc().nullslast() if descending else col.asc().nullslast()]
+                if key == 'series':
+                    order.append(db.Books.series_index.desc() if descending else db.Books.series_index)
+                return order + [db.Books.sort]
+    return None
+
+
+def get_sort_function(sort_param, data, default='new', progress_col=None):
     order = [db.Books.timestamp.desc()]
     if sort_param == 'stored':
         sort_param = current_user.get_view_property(data, 'stored')
@@ -309,10 +350,14 @@ def get_sort_function(sort_param, data, default='new'):
         # books read long ago under everything never touched.
         order = [ub.ReadBook.last_time_started_reading.is_(None),
                  ub.ReadBook.last_time_started_reading.asc(), db.Books.timestamp.desc()]
+    progress_col = ub.ReadingProgress.percent if progress_col is None else progress_col
     if sort_param == 'progdesc':
-        order = [ub.ReadingProgress.percent.desc().nullslast()]
+        order = [progress_col.desc().nullslast()]
     if sort_param == 'progasc':
-        order = [ub.ReadingProgress.percent.asc().nullslast()]
+        order = [progress_col.asc().nullslast()]
+    column_order = _column_sort(sort_param)
+    if column_order:
+        order = column_order
     return order, sort_param
 
 
@@ -584,6 +629,13 @@ def books(page):
     booktype_vals = [v.strip() for v in booktype_param.split(',')
                      if v.strip() in ('text', 'audio')] if booktype_param else []
     query = request.args.get('query', '').strip()
+    # The user's progress per book: the furthest of its formats, so an
+    # audiobook's listening progress counts like a book's reading progress.
+    progress_sq = (select(ub.ReadingProgress.book_id.label('book_id'),
+                          func.max(ub.ReadingProgress.percent).label('percent'))
+                   .where(ub.ReadingProgress.user_id == int(current_user.id))
+                   .group_by(ub.ReadingProgress.book_id)
+                   .subquery())
     filters = []
     if shelf_ids:
         shelf_book_ids = [link.book_id for link in
@@ -633,11 +685,11 @@ def books(page):
     if progress_vals:
         conditions = []
         if 'unstarted' in progress_vals:
-            conditions.append(ub.ReadingProgress.percent.is_(None))
+            conditions.append(progress_sq.c.percent.is_(None))
         if 'inprogress' in progress_vals:
-            conditions.append(and_(ub.ReadingProgress.percent > 0, ub.ReadingProgress.percent < 99))
+            conditions.append(and_(progress_sq.c.percent > 0, progress_sq.c.percent < 99))
         if 'finished' in progress_vals:
-            conditions.append(ub.ReadingProgress.percent >= 99)
+            conditions.append(progress_sq.c.percent >= 99)
         if conditions:
             filters.append(or_(*conditions))
     if booktype_vals and len(booktype_vals) < 2:
@@ -650,7 +702,7 @@ def books(page):
         else:
             filters.append(db.Books.data.any(db.Data.format.notin_(audio_formats)))
     sort_param = (request.args.get('sort') or 'stored').lower()
-    order = get_sort_function(sort_param, "newest", default='recent')
+    order = get_sort_function(sort_param, "newest", default='recent', progress_col=progress_sq.c.percent)
     db_filter = and_(*filters) if filters else True
     filter_params = {k: v for k, v in request.args.items() if k != 'page'}
     filter_qs = '&'.join('{}={}'.format(k, v) for k, v in filter_params.items())
@@ -659,19 +711,29 @@ def books(page):
                                                            db.books_series_link,
                                                            db.Books.id == db.books_series_link.c.book,
                                                            db.Series,
-                                                           ub.ReadingProgress,
-                                                           and_(db.Books.id == ub.ReadingProgress.book_id,
-                                                                ub.ReadingProgress.user_id == int(current_user.id),
-                                                                ub.ReadingProgress.format == 'EPUB'))
+                                                           progress_sq,
+                                                           db.Books.id == progress_sq.c.book_id)
+    # Per-book extras for this page: progress (any format, as above), when
+    # it was last read or played, and language names (list view columns).
     progress = {}
-    if current_user.is_authenticated:
-        book_ids_on_page = [e.Books.id for e in entries]
-        if book_ids_on_page:
-            progress_rows = ub.session.query(ub.ReadingProgress.book_id, ub.ReadingProgress.percent).filter(
-                ub.ReadingProgress.user_id == int(current_user.id),
-                ub.ReadingProgress.format == 'EPUB',
-                ub.ReadingProgress.book_id.in_(book_ids_on_page)).all()
-            progress = {row.book_id: row.percent for row in progress_rows}
+    last_read = {}
+    book_ids_on_page = [e.Books.id for e in entries]
+    if current_user.is_authenticated and book_ids_on_page:
+        progress_rows = (ub.session.query(ub.ReadingProgress.book_id, func.max(ub.ReadingProgress.percent))
+                         .filter(ub.ReadingProgress.user_id == int(current_user.id),
+                                 ub.ReadingProgress.book_id.in_(book_ids_on_page))
+                         .group_by(ub.ReadingProgress.book_id).all())
+        progress = {book_id: percent for book_id, percent in progress_rows}
+        read_rows = (ub.session.query(ub.ReadBook.book_id, ub.ReadBook.last_time_started_reading)
+                     .filter(ub.ReadBook.user_id == int(current_user.id),
+                             ub.ReadBook.book_id.in_(book_ids_on_page),
+                             ub.ReadBook.last_time_started_reading.isnot(None)).all())
+        last_read = {book_id: when for book_id, when in read_rows}
+    language_names = {}
+    for e in entries:
+        for lang in e.Books.languages:
+            if lang.lang_code not in language_names:
+                language_names[lang.lang_code] = isoLanguages.get_language_name(get_locale(), lang.lang_code)
     title = _("Books")
     active_dims = sum(bool(x) for x in (author_ids, series_ids, tag_ids, publisher_ids, lang_param,
                                         rating_vals, pubdate_vals, shelf_ids, progress_vals, booktype_vals,
@@ -717,7 +779,7 @@ def books(page):
             title = _("Search: %(term)s", term=query)
     return render_title_template('index.html', random=randm, entries=entries, pagination=pagination,
                                  title=title, page="newest", order=order[1], filter_qs=filter_qs,
-                                 progress=progress)
+                                 progress=progress, last_read=last_read, language_names=language_names)
 
 # ################################### Download/Send ##################################################################
 
