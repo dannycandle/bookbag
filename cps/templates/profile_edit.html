@@ -1,0 +1,123 @@
+{#- Profile editor: fetched by profile-popover.js into the action bar's
+    profile popover when "Edit Profile" is pressed, and saved back to
+    web.profile as JSON. Field names match change_profile() in web.py —
+    locale and default_language must always be sent (it resets them to
+    defaults when missing). -#}
+<form class="bp-edit up-edit-form" action="{{ url_for('web.profile') }}" method="post" novalidate autocomplete="off">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+  <div class="bp-edit-header">
+    <h3 class="bp-edit-heading">{{ _('Edit profile') }}</h3>
+  </div>
+
+  <div class="bp-edit-body">
+    <div class="bp-edit-messages" role="alert"></div>
+
+    {% if current_user.role_admin() %}
+    <label class="bp-edit-group">
+      <span class="bp-edit-label">{{ _('Username') }}</span>
+      <input class="bp-edit-field" type="text" name="name" value="{{ content.name or '' }}" autocomplete="username" required>
+    </label>
+    {% endif %}
+
+    <label class="bp-edit-group">
+      <span class="bp-edit-label">{{ _('Email') }}</span>
+      <input class="bp-edit-field" type="email" name="email" value="{{ content.email or '' }}" autocomplete="email" required>
+    </label>
+
+    {% if current_user.role_passwd() or current_user.role_admin() %}
+    <label class="bp-edit-group">
+      <span class="bp-edit-label">{{ _('New password') }}</span>
+      <input class="bp-edit-field" type="password" name="password" value="" autocomplete="new-password" placeholder="{{ _('Leave blank to keep current') }}">
+      {% if config.config_password_policy %}
+      <span class="bp-edit-hint">
+        {{ _('At least %(min)s characters', min=config.config_password_min_length) }}{% if config.config_password_number %}, {{ _('a number') }}{% endif %}{% if config.config_password_lower %}, {{ _('a lowercase letter') }}{% endif %}{% if config.config_password_upper %}, {{ _('an uppercase letter') }}{% endif %}{% if config.config_password_special %}, {{ _('a special character') }}{% endif %}
+      </span>
+      {% endif %}
+    </label>
+    {% endif %}
+
+    <label class="bp-edit-group">
+      <span class="bp-edit-label">{{ _('Send to eReader email') }}</span>
+      <input class="bp-edit-field" type="email" name="kindle_mail" value="{{ content.kindle_mail or '' }}" autocomplete="off">
+      <span class="bp-edit-hint">{{ _('Books you send to your eReader are emailed here.') }}</span>
+    </label>
+
+    <label class="bp-edit-group">
+      <span class="bp-edit-label">{{ _('App language') }}</span>
+      <select class="bp-edit-field" name="locale">
+        {% for translation in translations %}
+        <option value="{{ translation }}" {% if translation|string == content.locale %}selected{% endif %}>{{ translation.display_name|capitalize }}</option>
+        {% endfor %}
+      </select>
+    </label>
+
+    <label class="bp-edit-group">
+      <span class="bp-edit-label">{{ _('Show books in') }}</span>
+      <select class="bp-edit-field" name="default_language">
+        <option value="all" {% if content.default_language == "all" %}selected{% endif %}>{{ _('All languages') }}</option>
+        {% for language in languages %}
+        <option value="{{ language.lang_code }}" {% if content.default_language == language.lang_code %}selected{% endif %}>{{ language.name }}</option>
+        {% endfor %}
+      </select>
+    </label>
+
+    {% if kobo_support %}
+    <div class="bp-edit-group up-kobo" data-has-token="{{ '1' if kobo_token else '' }}">
+      <span class="bp-edit-label">{{ _('Kobo sync') }}</span>
+      <div class="up-kobo-actions">
+        <button type="button" class="up-kobo-btn up-kobo-show" aria-expanded="false"
+                data-url="{{ url_for('kobo_auth.generate_auth_token', user_id=content.id) }}"
+                data-label-setup="{{ _('Set up Kobo') }}" data-label-show="{{ _('Show setup') }}" data-label-hide="{{ _('Hide setup') }}">
+          <span class="up-kobo-show-label">{% if kobo_token %}{{ _('Show setup') }}{% else %}{{ _('Set up Kobo') }}{% endif %}</span>
+          <svg class="up-kobo-chevron" width="14" height="14" viewBox="0 0 256 256" aria-hidden="true"><path d="M213.66,101.66l-80,80a8,8,0,0,1-11.32,0l-80-80A8,8,0,0,1,53.66,90.34L128,164.69l74.34-74.35a8,8,0,0,1,11.32,11.32Z"></path></svg>
+        </button>
+        <button type="button" class="up-kobo-btn up-kobo-fullsync" data-url="{{ url_for('admin.ajax_self_fullsync') }}"
+                data-confirm="{{ _('Clear the sync history so your Kobo re-downloads everything on its next sync?') }}" {% if not kobo_token %}hidden{% endif %}>
+          <svg width="14" height="14" viewBox="0 0 256 256" aria-hidden="true"><path d="M224,48V96a8,8,0,0,1-8,8H168a8,8,0,0,1,0-16h28.69L182.06,73.37a79.56,79.56,0,0,0-56.13-23.43h-.45A79.52,79.52,0,0,0,69.59,72.71,8,8,0,0,1,58.33,61.29,96,96,0,0,1,192.93,60.4L208,75.52V48a8,8,0,0,1,16,0Zm-24.49,131.49a96,96,0,0,1-134.6,1.11L50,166.48V192a8,8,0,0,1-16,0V144a8,8,0,0,1,8-8H88a8,8,0,0,1,0,16H60.52L75.21,166.4a80,80,0,0,0,112.2-.93,8,8,0,1,1,12.1,10.52Z"></path></svg>
+          {{ _('Force full sync') }}
+        </button>
+        <button type="button" class="up-kobo-btn up-kobo-btn-danger up-kobo-delete" data-url="{{ url_for('kobo_auth.delete_auth_token', user_id=content.id) }}"
+                data-confirm="{{ _('Remove your Kobo sync token? Your Kobo will stop syncing until you set it up again.') }}" {% if not kobo_token %}hidden{% endif %}>
+          <svg width="14" height="14" viewBox="0 0 256 256" aria-hidden="true"><path d="M216,48H176V40a24,24,0,0,0-24-24H104A24,24,0,0,0,80,40v8H40a8,8,0,0,0,0,16h8V208a16,16,0,0,0,16,16H192a16,16,0,0,0,16-16V64h8a8,8,0,0,0,0-16ZM96,40a8,8,0,0,1,8-8h48a8,8,0,0,1,8,8v8H96Zm96,168H64V64H192ZM112,104v64a8,8,0,0,1-16,0V104a8,8,0,0,1,16,0Zm48,0v64a8,8,0,0,1-16,0V104a8,8,0,0,1,16,0Z"></path></svg>
+          {{ _('Remove token') }}
+        </button>
+      </div>
+      <div class="up-kobo-setup" hidden>
+        <p class="up-kobo-text"></p>
+        <div class="up-kobo-endpoint-row" hidden>
+          <code class="up-kobo-endpoint"></code>
+          <button type="button" class="bp-edit-link up-kobo-copy" data-label-copied="{{ _('Copied') }}">{{ _('Copy') }}</button>
+        </div>
+      </div>
+      <label class="toggle-label up-toggle">
+        <span class="up-toggle-text">{{ _('Only sync books on shelves marked for Kobo') }}</span>
+        <input type="hidden" name="kobo_only_shelves_sync_field" value="1">
+        <input type="checkbox" class="up-toggle-input" name="kobo_only_shelves_sync" role="switch" {% if content.kobo_only_shelves_sync %}checked{% endif %}>
+        <span class="toggle-span" aria-hidden="true"></span>
+      </label>
+    </div>
+    {% endif %}
+
+    {% if registered_oauth %}
+    <div class="bp-edit-group">
+      <span class="bp-edit-label">{{ _('Linked accounts') }}</span>
+      {% for id, name in registered_oauth.items() %}
+      <div class="up-oauth-row">
+        <span>{{ name }}</span>
+        {% if id not in oauth_status %}
+        <a class="bp-edit-link" href="{{ url_for('oauth.' + name + '_login') }}">{{ _('Link') }}</a>
+        {% else %}
+        <a class="bp-edit-link" href="{{ url_for('oauth.' + name + '_login_unlink') }}">{{ _('Unlink') }}</a>
+        {% endif %}
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </div>
+
+  <div class="bp-footer bp-edit-footer">
+    <button type="button" class="btn-secondary bp-btn-outline up-edit-cancel">{{ _('Cancel') }}</button>
+    <button type="submit" class="btn-primary bp-edit-save up-edit-save" data-label-saving="{{ _('Saving…') }}">{{ _('Save') }}</button>
+  </div>
+</form>

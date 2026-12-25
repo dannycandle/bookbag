@@ -2,10 +2,8 @@
 //
 // One global instance (markup in layout.html, outside the AJAX-swapped
 // content area) so playback keeps going while the user moves between
-// Books/Discover, opens settings, etc. It floats above the app like a
-// mobile picture-in-picture video: a compact bar by default, expandable to
-// a larger card, and draggable to any corner of the screen (it snaps to
-// the nearest one on release).
+// Books/Discover, opens settings, etc. It floats in the bottom-right
+// corner: a compact bar by default, expandable to a larger card.
 //
 // Listening position is saved as an audio bookmark (seconds) plus a
 // ReadingProgress percent, so it syncs across devices for signed-in users
@@ -44,7 +42,6 @@
 
   var KEY_CURRENT = 'bookbag.audio.current';
   var KEY_SPEED = 'bookbag.audio.speed';
-  var KEY_CORNER = 'bookbag.audio.corner';
   var KEY_EXPANDED = 'bookbag.audio.expanded';
   var SPEEDS = [1, 1.25, 1.5, 1.75, 2, 0.75];
   var SYNC_INTERVAL_MS = 15000;
@@ -55,6 +52,7 @@
   var seeking = false;
   var lastSync = 0;
   var lastSyncedPos = -1;
+  var openedReported = false;   // see reportOpened()
 
   // --- small helpers ---
   function store(key, value) {
@@ -143,6 +141,16 @@
     if (pr) fetch(prUrl, Object.assign({ body: pr }, opts)).catch(function() {});
   }
 
+  // Playing a book counts as opening it, for the "Recently Read" sort.
+  // Sent once per book loaded into the player (pausing and resuming
+  // doesn't count again).
+  function reportOpened() {
+    if (openedReported || !track || !isAuth) return;
+    openedReported = true;
+    var url = scriptRoot() + '/ajax/opened/' + encodeURIComponent(track.bookId);
+    fetch(url, { method: 'POST', headers: { 'X-CSRFToken': csrfToken() } }).catch(function() {});
+  }
+
   // --- rendering ---
   function render() {
     var playing = isPlaying();
@@ -172,15 +180,14 @@
   function showPlayer() {
     if (root.hidden) {
       root.hidden = false;
-      document.body.classList.add('has-audio-player');
-      applyCorner(load(KEY_CORNER) || 'br');
+      document.body.classList.add('has-audio-player', 'audio-player-br');
     }
   }
 
   function hidePlayer() {
     root.hidden = true;
     document.body.classList.remove('has-audio-player');
-    document.body.classList.remove('audio-player-br', 'audio-player-bl', 'audio-player-tr', 'audio-player-tl');
+    document.body.classList.remove('audio-player-br');
   }
 
   function setMediaSession() {
@@ -207,6 +214,7 @@
     };
     store(KEY_CURRENT, track);
     lastSyncedPos = -1;
+    openedReported = false;
 
     // Resume point: the server's saved position for signed-in users (it's
     // synced on every pause and on page hide, so it's current across
@@ -304,7 +312,7 @@
     pendingSeek = null;
     renderTime();
   });
-  audio.addEventListener('playing', function() { root.classList.remove('ap-loading'); render(); emit(); });
+  audio.addEventListener('playing', function() { root.classList.remove('ap-loading'); reportOpened(); render(); emit(); });
   audio.addEventListener('waiting', function() { root.classList.add('ap-loading'); });
   audio.addEventListener('canplay', function() { root.classList.remove('ap-loading'); });
   audio.addEventListener('play', function() { render(); emit(); });
@@ -376,17 +384,14 @@
     els.expand.setAttribute('aria-label', expanded ? els.expand.dataset.labelCollapse : els.expand.dataset.labelExpand);
     els.coverBtn.setAttribute('aria-label', expanded ? els.expand.dataset.labelCollapse : els.expand.dataset.labelExpand);
     store(KEY_EXPANDED, expanded);
-    // Re-clamp: the expanded card is taller and may need to move off-screen edges.
-    applyCorner(root.dataset.corner || 'br');
   }
   els.expand.addEventListener('click', function() { setExpanded(!root.classList.contains('ap-expanded')); });
   els.coverBtn.addEventListener('click', function() {
-    if (dragMoved) return;
     setExpanded(!root.classList.contains('ap-expanded'));
   });
 
   els.title.addEventListener('click', function() {
-    if (dragMoved || !track || !window.BookPopover) return;
+    if (!track || !window.BookPopover) return;
     window.BookPopover.open(track.bookId);
   });
 
@@ -405,71 +410,8 @@
     });
   }
 
-  // --- floating / dragging ---
-  // The player is anchored to one of four corners (a CSS class each). While
-  // dragging it follows the pointer via transform; on release it snaps to
-  // whichever corner is nearest the drop point.
-  var CORNERS = ['br', 'bl', 'tr', 'tl'];
-  function applyCorner(corner) {
-    if (CORNERS.indexOf(corner) === -1) corner = 'br';
-    CORNERS.forEach(function(c) {
-      root.classList.toggle('ap-corner-' + c, c === corner);
-      document.body.classList.toggle('audio-player-' + c, c === corner && !root.hidden);
-    });
-    root.dataset.corner = corner;
-  }
-
-  var drag = null;
-  var dragMoved = false;
-  root.addEventListener('pointerdown', function(e) {
-    if (e.button !== 0) return;
-    // Controls stay clickable; the cover and title are tap targets but can
-    // also start a drag (tap vs. drag is decided by the move threshold).
-    if (e.target.closest('input, .ap-btn, .ap-speed')) return;
-    var rect = root.getBoundingClientRect();
-    drag = { x: e.clientX, y: e.clientY, left: rect.left, top: rect.top, w: rect.width, h: rect.height, id: e.pointerId };
-    dragMoved = false;
-  });
-  root.addEventListener('pointermove', function(e) {
-    if (!drag || e.pointerId !== drag.id) return;
-    var dx = e.clientX - drag.x;
-    var dy = e.clientY - drag.y;
-    if (!dragMoved && Math.abs(dx) + Math.abs(dy) < 6) return;
-    if (!dragMoved) {
-      dragMoved = true;
-      root.classList.add('ap-dragging');
-      try { root.setPointerCapture(e.pointerId); } catch (err) {}
-    }
-    e.preventDefault();
-    root.style.transform = 'translate(' + dx + 'px,' + dy + 'px)';
-  });
-  function endDrag(e) {
-    if (!drag || (e && e.pointerId !== drag.id)) return;
-    if (dragMoved) {
-      var dx = e ? e.clientX - drag.x : 0;
-      var dy = e ? e.clientY - drag.y : 0;
-      var cx = drag.left + dx + drag.w / 2;
-      var cy = drag.top + dy + drag.h / 2;
-      var corner = (cy < window.innerHeight / 2 ? 't' : 'b') + (cx < window.innerWidth / 2 ? 'l' : 'r');
-      // FLIP: snap to the new corner, then animate from where it was dropped.
-      var before = root.getBoundingClientRect();
-      root.classList.remove('ap-dragging');
-      root.style.transform = '';
-      applyCorner(corner);
-      store(KEY_CORNER, corner);
-      var after = root.getBoundingClientRect();
-      root.style.transition = 'none';
-      root.style.transform = 'translate(' + (before.left - after.left) + 'px,' + (before.top - after.top) + 'px)';
-      void root.offsetWidth;
-      root.style.transition = '';
-      root.style.transform = '';
-      // Swallow the click that follows a drag so it doesn't toggle/expand.
-      setTimeout(function() { dragMoved = false; }, 0);
-    }
-    drag = null;
-  }
-  root.addEventListener('pointerup', endDrag);
-  root.addEventListener('pointercancel', endDrag);
+  // The player used to be draggable between corners; forget any saved one.
+  store('bookbag.audio.corner', null);
 
   // --- restore after a full page load (paused, at the saved position) ---
   if (load(KEY_EXPANDED)) root.classList.add('ap-expanded');

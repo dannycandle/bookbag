@@ -29,6 +29,7 @@ import copy
 from importlib.metadata import metadata
 
 from flask import Blueprint, jsonify, request, redirect, send_from_directory, make_response, flash, abort, url_for
+from flask import get_flashed_messages
 from flask import session as flask_session
 from flask_babel import gettext as _
 from flask_babel import get_locale
@@ -298,7 +299,16 @@ def get_sort_function(sort_param, data, default='new'):
     if sort_param == 'hotasc':
         order = [func.count(ub.Downloads.book_id).asc()]
     if sort_param == 'recent' and not config.config_read_column:
-        order = [ub.ReadBook.last_time_started_reading.desc()]
+        # Most recently read or played first. Books never opened have no
+        # time (NULL, which sorts last when descending) and follow, newest
+        # added first.
+        order = [ub.ReadBook.last_time_started_reading.desc(), db.Books.timestamp.desc()]
+    if sort_param == 'recentasc' and not config.config_read_column:
+        # Read or played longest ago first. Never-opened books stay at the
+        # end here too (like the Progress sorts), rather than burying the
+        # books read long ago under everything never touched.
+        order = [ub.ReadBook.last_time_started_reading.is_(None),
+                 ub.ReadBook.last_time_started_reading.asc(), db.Books.timestamp.desc()]
     if sort_param == 'progdesc':
         order = [ub.ReadingProgress.percent.desc().nullslast()]
     if sort_param == 'progasc':
@@ -570,6 +580,9 @@ def books(page):
     shelf_ids = _parse_ids(request.args.get('shelf'))
     progress_param = request.args.get('progress')
     progress_vals = [v.strip() for v in progress_param.split(',') if v.strip()] if progress_param else []
+    booktype_param = request.args.get('booktype')
+    booktype_vals = [v.strip() for v in booktype_param.split(',')
+                     if v.strip() in ('text', 'audio')] if booktype_param else []
     query = request.args.get('query', '').strip()
     filters = []
     if shelf_ids:
@@ -627,6 +640,15 @@ def books(page):
             conditions.append(ub.ReadingProgress.percent >= 99)
         if conditions:
             filters.append(or_(*conditions))
+    if booktype_vals and len(booktype_vals) < 2:
+        # Book type: an audiobook has at least one audio file, a text book
+        # at least one other file. A book with both counts as either; both
+        # options together don't narrow anything.
+        audio_formats = [ext.upper() for ext in constants.EXTENSIONS_AUDIO]
+        if booktype_vals[0] == 'audio':
+            filters.append(db.Books.data.any(db.Data.format.in_(audio_formats)))
+        else:
+            filters.append(db.Books.data.any(db.Data.format.notin_(audio_formats)))
     sort_param = (request.args.get('sort') or 'stored').lower()
     order = get_sort_function(sort_param, "newest", default='recent')
     db_filter = and_(*filters) if filters else True
@@ -652,7 +674,8 @@ def books(page):
             progress = {row.book_id: row.percent for row in progress_rows}
     title = _("Books")
     active_dims = sum(bool(x) for x in (author_ids, series_ids, tag_ids, publisher_ids, lang_param,
-                                        rating_vals, pubdate_vals, shelf_ids, progress_vals, query))
+                                        rating_vals, pubdate_vals, shelf_ids, progress_vals, booktype_vals,
+                                        query))
     if active_dims == 1:
         if len(author_ids) == 1:
             author = calibre_db.session.query(db.Authors).filter(db.Authors.id == author_ids[0]).first()
@@ -688,6 +711,8 @@ def books(page):
             progress_labels = {'unstarted': _("Not Started"), 'inprogress': _("In Progress"),
                                'finished': _("Finished")}
             title = progress_labels.get(progress_vals[0], title)
+        elif len(booktype_vals) == 1:
+            title = _("Audiobooks") if booktype_vals[0] == 'audio' else _("Text Books")
         elif query:
             title = _("Search: %(term)s", term=query)
     return render_title_template('index.html', random=randm, entries=entries, pagination=pagination,
@@ -1132,26 +1157,26 @@ def change_profile(kobo_support, local_oauth_check, oauth_status, translations, 
         current_user.random_books = 1 if to_save.get("show_random") == "on" else 0
         current_user.default_language = to_save.get("default_language", "all")
         current_user.locale = to_save.get("locale", "en")
-        old_state = current_user.kobo_only_shelves_sync
-        # 1 -> 0: nothing has to be done
-        # 0 -> 1: all synced books have to be added to archived books, + currently synced shelfs which
-        # don't have to be synced have to be removed (added to Shelf archive)
-        current_user.kobo_only_shelves_sync = int(to_save.get("kobo_only_shelves_sync") == "on") or 0
-        if old_state == 0 and current_user.kobo_only_shelves_sync == 1:
-            kobo_sync_status.update_on_sync_shelfs(current_user.id)
+        # An unchecked checkbox isn't submitted at all, so only touch this
+        # setting when the form actually rendered it (marked by the hidden
+        # kobo_only_shelves_sync_field) — otherwise a form without the
+        # toggle would switch it off on every save.
+        if "kobo_only_shelves_sync_field" in to_save:
+            old_state = current_user.kobo_only_shelves_sync
+            # 1 -> 0: nothing has to be done
+            # 0 -> 1: all synced books have to be added to archived books, + currently synced shelfs which
+            # don't have to be synced have to be removed (added to Shelf archive)
+            current_user.kobo_only_shelves_sync = int(to_save.get("kobo_only_shelves_sync") == "on") or 0
+            if old_state == 0 and current_user.kobo_only_shelves_sync == 1:
+                kobo_sync_status.update_on_sync_shelfs(current_user.id)
 
     except Exception as ex:
+        # Drop whatever was already applied above (e.g. a new password when
+        # the email then fails validation) so a later commit elsewhere can't
+        # persist half of a rejected save.
+        ub.session.rollback()
         flash(str(ex), category="error")
-        return render_title_template("user_edit.html",
-                                     content=current_user,
-                                     translations=translations,
-                                     profile=1,
-                                     languages=languages,
-                                     title=_("%(name)s's Profile", name=current_user.name),
-                                     page="me",
-                                     kobo_support=kobo_support,
-                                     registered_oauth=local_oauth_check,
-                                     oauth_status=oauth_status)
+        return
 
     # user_edit.html no longer renders any "show<N>" sidebar-visibility
     # checkboxes, so to_save never contains them — rebuilding sidebar_view
@@ -1196,21 +1221,62 @@ def profile():
         oauth_status = None
         local_oauth_check = {}
 
+    # The profile lives in the action bar's profile popover now: its edit
+    # form is fetched from here (XHR → profile_edit.html fragment) and saved
+    # back here (XHR POST → JSON). A plain visit (old links, OAuth link/unlink
+    # redirects) lands on the books page with that popover open in edit mode.
+    is_xhr = request.headers.get('X-Requested-With') == 'XMLHttpRequest'
     if request.method == "POST":
+        old_locale = current_user.locale
         change_profile(kobo_support, local_oauth_check, oauth_status, translations, languages)
-    return render_title_template("user_edit.html",
-                                 translations=translations,
-                                 profile=1,
-                                 languages=languages,
-                                 content=current_user,
-                                 kobo_support=kobo_support,
-                                 title=_("%(name)s's Profile", name=current_user.name),
-                                 page="me",
-                                 registered_oauth=local_oauth_check,
-                                 oauth_status=oauth_status)
+        if is_xhr:
+            flashed = get_flashed_messages(with_categories=True)
+            return jsonify(success=not any(cat == "error" for cat, _msg in flashed),
+                           messages=[{"category": cat, "message": msg} for cat, msg in flashed],
+                           name=current_user.name,
+                           email=current_user.email or "",
+                           reload=current_user.locale != old_locale)
+    elif is_xhr:
+        return render_title_template("profile_edit.html",
+                                     translations=translations,
+                                     languages=languages,
+                                     content=current_user,
+                                     kobo_support=kobo_support,
+                                     kobo_token=bool(kobo_support and current_user.remote_auth_token.filter_by(token_type=1).first()),
+                                     registered_oauth=local_oauth_check,
+                                     oauth_status=oauth_status or [])
+    return redirect(url_for('web.books', profile='edit'))
 
 
 # ###################################Show single book ##################################################################
+
+
+def mark_book_opened(book_id):
+    """Records that the current user just opened a book (reader) or started
+    playing it (audio player). Drives the "Recently Read" sort. Not tracked
+    when read status lives in a Calibre custom column instead of app.db."""
+    if not current_user.is_authenticated or config.config_read_column:
+        return
+    book_read = ub.session.query(ub.ReadBook).filter(
+        ub.ReadBook.user_id == int(current_user.id),
+        ub.ReadBook.book_id == book_id).first()
+    if not book_read:
+        book_read = ub.ReadBook(user_id=current_user.id, book_id=book_id)
+    book_read.last_time_started_reading = datetime.now(timezone.utc)
+    book_read.times_started_reading = (book_read.times_started_reading or 0) + 1
+    ub.session.merge(book_read)
+    ub.session_commit("Book {} last-opened timestamp updated".format(book_id))
+
+
+@web.route("/ajax/opened/<int:book_id>", methods=['POST'])
+@user_login_required
+def book_opened(book_id):
+    # Sent by the audio player when a book starts playing, so listening
+    # counts the same as opening it in the reader.
+    if not calibre_db.get_filtered_book(book_id):
+        return "", 404
+    mark_book_opened(book_id)
+    return "", 204
 
 
 @web.route("/read/<int:book_id>/<book_format>")
@@ -1233,16 +1299,7 @@ def read_book(book_id, book_format):
 
     book.ordered_authors = calibre_db.order_authors([book], False)
 
-    if current_user.is_authenticated and not config.config_read_column:
-        book_read = ub.session.query(ub.ReadBook).filter(
-            ub.ReadBook.user_id == int(current_user.id),
-            ub.ReadBook.book_id == book_id).first()
-        if not book_read:
-            book_read = ub.ReadBook(user_id=current_user.id, book_id=book_id)
-        book_read.last_time_started_reading = datetime.now(timezone.utc)
-        book_read.times_started_reading = (book_read.times_started_reading or 0) + 1
-        ub.session.merge(book_read)
-        ub.session_commit("Book {} last-opened timestamp updated".format(book_id))
+    mark_book_opened(book_id)
 
     # check if book has a bookmark
     bookmark = None

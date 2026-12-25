@@ -100,45 +100,364 @@
     state.lockedScrollers = [];
   }
 
-  function highlightAnchor(on) {
-    if (!state.anchor) return;
-    state.anchor.style.position = on ? 'relative' : '';
-    state.anchor.style.zIndex = on ? '51' : '';
+  // --- Enlarged cover (anchored mode) ---
+  // Clicking a cover in the grid makes that cover itself grow so it's
+  // easier to look at: an enlarged copy floats above the grid (outside the
+  // scroll container, so nothing clips it) and the popover sits beside it.
+  // On close it shrinks back onto the original.
+  var ZOOM_MS = 220;
+  var scrimTimer = null;
+
+  function coverVisual(anchor) {
+    var img = anchor.querySelector('img');
+    if (img && img.style.display !== 'none' && img.naturalWidth) return img;
+    return anchor.querySelector('.book-cover-fallback') || img;
   }
 
-  function position() {
+  // The enlarged size: exactly two covers wide (cover + the column pitch)
+  // so it fully hides the neighbour it grows over, and in a grid two rows
+  // tall for the same reason. Measured from the live layout, so it follows
+  // the cover-size slider. Outside a grid (Discover's single-row strips) the
+  // height just keeps the cover's proportions.
+  function zoomSize(anchor, rect) {
+    var container = anchor.parentElement;
+    var cs = container ? getComputedStyle(container) : null;
+    var colGap = cs ? parseFloat(cs.columnGap) || 0 : 0;
+    var rowGap = cs ? parseFloat(cs.rowGap) || 0 : 0;
+    var card = anchor.getBoundingClientRect();
+    var w = rect.width + card.width + colGap;
+    var h = (cs && cs.display.indexOf('grid') !== -1)
+      ? rect.height + card.height + rowGap
+      : w * rect.height / rect.width;
+    return { width: w, height: h };
+  }
+
+  // Where the enlarged cover goes. It grows from a corner, not the center:
+  //  - horizontally, the edge facing the popover stays put and the cover
+  //    grows away from it (so the popover doesn't have to move) — unless
+  //    there's no room that way (cover near the screen edge), in which case
+  //    it grows toward the popover and the popover shifts over;
+  //  - vertically, the top edge stays put and it grows down, or near the
+  //    bottom of the screen the bottom edge stays put and it grows up.
+  // If the full two-cover size can't fit on screen it's scaled down to fit.
+  function zoomTarget(rect, size, pw, b) {
+    var vw = window.innerWidth;
+    var vh = window.innerHeight;
+    var minLeft = b.minLeft;
+    var maxRight = b.maxRight;
+    var GAP = b.gap;
+
+    // Popover side: right of the cover if it fits there, else left.
+    var popRight;
+    if (rect.right + GAP + pw <= maxRight) popRight = true;
+    else if (rect.left - GAP - pw >= minLeft) popRight = false;
+    else popRight = rect.left + rect.width / 2 < vw / 2;
+
+    // Widest each growth direction allows, popover included.
+    var awayMax, towardMax;
+    if (popRight) {
+      awayMax = rect.right - minLeft;                    // right edge fixed
+      towardMax = maxRight - GAP - pw - rect.left;       // left edge fixed
+    } else {
+      awayMax = maxRight - rect.left;                    // left edge fixed
+      towardMax = rect.right - GAP - pw - minLeft;       // right edge fixed
+    }
+    var growAway = awayMax >= size.width || awayMax >= towardMax;
+
+    // Shrink proportionally only if the full size doesn't fit.
+    var k = Math.min(1, (growAway ? awayMax : towardMax) / size.width, (vh - EDGE - b.topLimit) / size.height);
+    var w = Math.max(rect.width, size.width * k);
+    var h = Math.max(rect.height, size.height * k);
+
+    var fixedLeftEdge = popRight ? !growAway : growAway;
+    var left = fixedLeftEdge ? rect.left : rect.right - w;
+
+    var top;
+    if (rect.top + h <= vh - EDGE) top = rect.top;                 // grow down
+    else if (rect.bottom - h >= b.topLimit) top = rect.bottom - h; // grow up
+    else top = Math.max(b.topLimit, Math.min(rect.top, vh - EDGE - h));
+
+    return { left: left, top: top, width: w, height: h, right: left + w, popRight: popRight };
+  }
+
+  // Nothing (popover or enlarged cover) goes above the bottom edge of the
+  // books page's action bar.
+  function topLimit() {
+    var bar = document.querySelector('.app-wrapper > .main-content-area > .action-bar');
+    var r = bar && bar.getBoundingClientRect();
+    return r && r.height ? Math.max(EDGE, r.bottom) : EDGE;
+  }
+
+  // In the books grid the popover is snapped to whole grid cells (whole
+  // columns wide, whole rows tall, edges in the gaps), so it never covers
+  // part of a cover and leaves a sliver of it showing. Null elsewhere
+  // (list view, Discover's single-row strips).
+  function gridMetrics(anchor) {
+    var grid = anchor && anchor.parentElement;
+    if (!grid || !grid.classList.contains('books-grid') || grid.classList.contains('view-list')) return null;
+    var cs = getComputedStyle(grid);
+    if (cs.display.indexOf('grid') === -1) return null;
+    var card = anchor.getBoundingClientRect();
+    if (!card.width || !card.height) return null;
+    var gr = grid.getBoundingClientRect();
+    var colGap = parseFloat(cs.columnGap) || 0;
+    var rowGap = parseFloat(cs.rowGap) || 0;
+    var left = gr.left + (parseFloat(cs.paddingLeft) || 0);
+    var right = gr.right - (parseFloat(cs.paddingRight) || 0);
+    var pitchX = card.width + colGap;
+    var cols = Math.max(1, Math.round((right - left + colGap) / pitchX));
+    // Popover width: the whole number of columns closest to its usual
+    // 440px, at least 320px, leaving room for the two-column cover.
+    var best = null;
+    for (var n = 1; n <= Math.max(1, cols - 2); n++) {
+      var w = n * pitchX - colGap;
+      if (w > 640 && best) break;
+      if (w >= 320 && (!best || Math.abs(w - 440) < Math.abs(best - 440))) best = w;
+    }
+    if (!best) return null;
+    return {
+      card: card, colGap: colGap, rowGap: rowGap,
+      pitchY: card.height + rowGap,
+      left: Math.max(EDGE, left), right: Math.min(window.innerWidth - EDGE, right),
+      width: best
+    };
+  }
+
+  function bounds(g) {
+    return g
+      ? { minLeft: g.left, maxRight: g.right, gap: g.colGap, topLimit: topLimit() }
+      : { minLeft: EDGE, maxRight: window.innerWidth - EDGE, gap: GAP, topLimit: topLimit() };
+  }
+
+  function zoomIn() {
+    var anchor = state.anchor;
+    var visual = anchor && coverVisual(anchor);
+    if (!visual) return;
+    var rect = visual.getBoundingClientRect();
+    var cs = getComputedStyle(visual);
+
+    var el = document.createElement('div');
+    el.className = 'bp-zoom-cover';
+    el.style.borderRadius = cs.borderRadius;
+    var copy = visual.cloneNode(true);
+    copy.removeAttribute('loading');
+    copy.removeAttribute('onerror');
+    copy.removeAttribute('style');
+    if (copy.tagName === 'IMG') {
+      copy.removeAttribute('srcset');
+      copy.src = visual.currentSrc || visual.src;
+      // Swap in the full-size cover once it's loaded (the grid often shows
+      // a smaller srcset candidate).
+      var full = visual.getAttribute('src');
+      if (full && full !== copy.src) {
+        var pre = new Image();
+        pre.onload = function() {
+          if (state.zoom && state.zoom.copy === copy && !state.zoom.preview) copy.src = full;
+        };
+        pre.src = full;
+      }
+    }
+    el.appendChild(copy);
+    el.addEventListener('click', function(e) {
+      e.stopPropagation();
+      close();
+    });
+    document.querySelector('.app-wrapper').appendChild(el);
+    anchor.classList.add('bp-zoom-source');
+    state.zoom = { el: el, copy: copy, anchor: anchor, visual: visual, preview: null, target: null };
+    layoutZoom(true);
+  }
+
+  function setBox(el, r) {
+    el.style.left = r.left + 'px';
+    el.style.top = r.top + 'px';
+    el.style.width = r.width + 'px';
+    el.style.height = r.height + 'px';
+  }
+
+  // The box itself grows (not a uniform scale): a two-by-two block of the
+  // grid isn't quite the cover's proportions, and the image fills the box
+  // with object-fit: cover instead of stretching.
+  function layoutZoom(animate) {
+    var z = state.zoom;
+    if (!z) return;
+    var rect = z.visual.getBoundingClientRect();
+    z.rect = rect;
+    var g = gridMetrics(z.anchor);
+    var t = zoomTarget(rect, zoomSize(z.anchor, rect), g ? g.width : (popover.offsetWidth || 440), bounds(g));
+    z.target = t;
+    if (animate) {
+      z.el.style.transition = 'none';
+      setBox(z.el, rect);
+      void z.el.offsetWidth; // start from the original size
+      z.el.style.transition = '';
+    } else {
+      z.el.style.transition = 'none';
+    }
+    setBox(z.el, t);
+  }
+
+  function zoomOut() {
+    var z = state.zoom;
+    if (!z) return;
+    state.zoom = null;
+    var finish = function() {
+      z.el.remove();
+      z.anchor.classList.remove('bp-zoom-source');
+    };
+    z.el.style.pointerEvents = 'none';
+    z.el.style.transition = '';
+    if (!z.anchor.isConnected) {
+      z.el.style.opacity = '0';
+    } else {
+      setBox(z.el, z.visual.getBoundingClientRect());
+    }
+    setTimeout(finish, ZOOM_MS);
+  }
+
+  // Temporarily show another image on the enlarged cover (the editor's
+  // cover-upload preview); null restores the real cover.
+  function previewZoomCover(src) {
+    var z = state.zoom;
+    if (!z || z.copy.tagName !== 'IMG') return;
+    if (src) {
+      if (!z.preview) z.preview = z.copy.src;
+      z.copy.src = src;
+    } else if (z.preview) {
+      z.copy.src = z.preview;
+      z.preview = null;
+    }
+  }
+
+  // --- Description sizing (anchored grid popover) ---
+  // The popover is snapped to whole rows (at least two: the enlarged
+  // cover's height), so there's usually room to spare; the description
+  // grows into it, in whole lines, before any is left over (which is then
+  // split above and below the content: .bp-snapped centers it).
+  function descParts() {
+    var desc = content.querySelector('#book-description');
+    var toggle = content.querySelector('#description-toggle');
+    return desc && toggle ? { desc: desc, toggle: toggle } : null;
+  }
+
+  // Back to the plain five-line state, unless the reader expanded it.
+  function resetDescription(d) {
+    d.desc.style.maxHeight = '';
+    if (d.desc.classList.contains('expanded') || !d.desc.offsetParent) return;
+    d.desc.classList.add('truncated');
+    var clipped = d.desc.scrollHeight > d.desc.clientHeight + 2;
+    d.desc.classList.toggle('truncated', clipped);
+    d.toggle.style.display = clipped ? '' : 'none';
+  }
+
+  // Grows a truncated description by up to `room` px (whole lines) while
+  // the popover's natural height stays within `limit`.
+  function fillDescription(d, room, limit) {
+    var desc = d.desc;
+    if (room < 1 || !desc.offsetParent || !desc.classList.contains('truncated') ||
+        desc.classList.contains('expanded')) return;
+    var lineH = parseFloat(getComputedStyle(desc).lineHeight) || 22;
+    var shown = desc.clientHeight;
+    var full = desc.scrollHeight; // paragraph gaps dropped while truncated
+    var lines = Math.floor((shown + room) / lineH + 0.01);
+    if (lines * lineH >= full - 1) {
+      // It all fits: show it whole. Paragraph gaps come back then, so
+      // check it really still fits; if not, stop a line short of the end.
+      desc.classList.remove('truncated');
+      d.toggle.style.display = 'none';
+      if (popover.offsetHeight <= limit + 0.5) return;
+      desc.classList.add('truncated');
+      d.toggle.style.display = '';
+      lines = Math.max(5, Math.floor(full / lineH) - 1);
+    }
+    desc.style.maxHeight = lines * lineH + 'px';
+  }
+
+  // `relayout` re-measures the enlarged cover too (window resize); plain
+  // repositioning (content loaded, edit mode) leaves its animation alone.
+  function position(relayout) {
     if (!state.open) return;
     var mode = pickMode(state.anchor);
     if (mode !== state.mode) {
-      if (state.mode === 'anchored') highlightAnchor(false);
+      if (state.mode === 'anchored') zoomOut();
       state.mode = mode;
       popover.classList.remove('bp-mode-anchored', 'bp-mode-center', 'bp-mode-sheet');
       popover.classList.add('bp-mode-' + mode);
-      overlay.classList.toggle('dim', mode !== 'anchored');
-      if (mode === 'anchored') highlightAnchor(true);
+      // The same light scrim in every mode (it used to be off beside a grid
+      // cover); the enlarged cover sits above it (z-index), undimmed.
+      overlay.classList.add('dim');
     }
 
     popover.style.top = '';
     popover.style.left = '';
-    popover.classList.remove('arrow-right');
+    popover.style.width = '';
+    popover.style.height = '';
+    popover.style.maxHeight = '';
+    popover.classList.remove('arrow-right', 'bp-snapped');
+    var descP = descParts();
+    if (descP) resetDescription(descP);
     if (mode !== 'anchored') return; // center/sheet are pure CSS
+
+    var g = gridMetrics(state.anchor);
+    var b = bounds(g);
+    var vh = window.innerHeight;
+    // Width first (the height depends on it), and never taller than the
+    // room below the action bar.
+    if (g) popover.style.width = g.width + 'px';
+    popover.style.maxHeight = (vh - EDGE - b.topLimit) + 'px';
+
+    if (!state.zoom) zoomIn();
+    else if (relayout === true) layoutZoom(false);
 
     var pw = popover.offsetWidth;
     var ph = popover.offsetHeight;
-    var rect = state.anchor.getBoundingClientRect();
+    var rect = state.zoom ? state.zoom.target : state.anchor.getBoundingClientRect();
+    var preferRight = state.zoom ? state.zoom.target.popRight : true;
+    var gap = b.gap;
 
-    // Right of the cover; flip left if it would overflow.
-    var left = rect.right + GAP;
-    if (left + pw > window.innerWidth - EDGE) {
-      left = rect.left - GAP - pw;
+    var left = preferRight ? rect.right + gap : rect.left - gap - pw;
+    if (!preferRight) popover.classList.add('arrow-right');
+    if (preferRight && left + pw > b.maxRight) {
+      left = rect.left - gap - pw;
       popover.classList.add('arrow-right');
+    } else if (!preferRight && left < b.minLeft) {
+      left = rect.right + gap;
+      popover.classList.remove('arrow-right');
     }
-    left = Math.max(EDGE, left);
+    left = Math.max(b.minLeft, Math.min(left, b.maxRight - pw));
 
-    // Vertically centered on the cover, clamped to the viewport.
     var coverMid = rect.top + rect.height / 2;
-    var top = coverMid - ph / 2;
-    top = Math.max(EDGE, Math.min(top, window.innerHeight - ph - EDGE));
+    var top = null;
+    if (g) {
+      // Whole rows: the fewest that fit the content, starting level with
+      // the enlarged cover's top and moving up a row at a time if it would
+      // run off the bottom. Rows are counted from the clicked cover's own
+      // row (row 0); none may start above the action bar.
+      var rowTop = function(j) { return g.card.top + j * g.pitchY; };
+      var rowsTall = function(m) { return m * g.pitchY - g.rowGap; };
+      var maxRows = function(j) { return Math.floor((vh - EDGE - rowTop(j) + g.rowGap) / g.pitchY); };
+      var jMin = Math.ceil((b.topLimit - g.card.top) / g.pitchY - 0.001);
+      var j0 = Math.max(jMin, Math.round((rect.top - g.card.top) / g.pitchY));
+      // At least two rows: the same height as the enlarged cover.
+      var need = Math.max(2, Math.ceil((ph + g.rowGap) / g.pitchY - 0.001));
+      var j = j0;
+      while (j > jMin && maxRows(j) < need) j--;
+      var m = Math.min(need, maxRows(j));
+      if (m >= 1) {
+        top = rowTop(j);
+        var snapped = rowsTall(m);
+        if (descP) fillDescription(descP, snapped - ph, snapped);
+        popover.style.height = snapped + 'px';
+        popover.classList.add('bp-snapped');
+        ph = snapped;
+      }
+    }
+    if (top === null) {
+      // Vertically centered on the cover, kept between the action bar and
+      // the bottom of the window.
+      top = coverMid - ph / 2;
+      top = Math.max(b.topLimit, Math.min(top, vh - ph - EDGE));
+    }
 
     popover.style.top = top + 'px';
     popover.style.left = left + 'px';
@@ -158,8 +477,6 @@
     top.className = 'bp-top';
     var header = document.createElement('div');
     header.className = 'bp-header';
-    var cover = document.createElement('div');
-    cover.className = 'bp-cover bp-shimmer';
     var heading = document.createElement('div');
     heading.className = 'bp-heading';
     var title = document.createElement('h3');
@@ -171,7 +488,6 @@
     author.textContent = (preview && preview.author) || '';
     heading.appendChild(title);
     heading.appendChild(author);
-    header.appendChild(cover);
     header.appendChild(heading);
     top.appendChild(header);
     var body = document.createElement('div');
@@ -193,7 +509,7 @@
     if (window.Popovers && closer) window.Popovers.closeAll(closer);
 
     if (state.open) teardownPanel();
-    if (state.mode === 'anchored') highlightAnchor(false);
+    zoomOut();
 
     state.open = true;
     state.bookId = bookId;
@@ -203,15 +519,25 @@
     content.innerHTML = '';
     content.appendChild(skeleton(opts.preview));
     popover.style.display = 'flex';
+    clearTimeout(scrimTimer);
+    overlay.classList.remove('scrim-leaving');
     overlay.style.display = 'block';
     if (!state.lockedScrollers.length) lockScroll();
     position();
     animateIn();
 
+    loadPanel(bookId, opts);
+  }
+
+  // Fetches the popover body and swaps it in. `silent` keeps the current
+  // panel on screen while loading (used to refresh after an edit) instead
+  // of showing the skeleton.
+  function loadPanel(bookId, opts, silent) {
     var requestId = ++state.requestId;
-    fetch(detailUrl(bookId), {
+    return fetch(detailUrl(bookId), {
       headers: { 'X-Requested-With': 'XMLHttpRequest' },
-      credentials: 'same-origin'
+      credentials: 'same-origin',
+      cache: 'no-store'
     })
       .then(function(res) {
         // Session expired etc. — the server redirected somewhere that isn't
@@ -234,15 +560,18 @@
           showToast(popover.dataset.errorLabel || 'This book is unavailable.', 'error');
           return;
         }
+        if (silent) teardownPanel();
         content.innerHTML = '';
         content.appendChild(document.adoptNode(panel));
         position();
-        state.panelCleanup = initPanel(panel, opts);
+        state.panelCleanup = initPanel(panel, opts || {});
+        return panel;
       })
       .catch(function(err) {
         if (err && err.message === 'redirected') return;
         if (requestId !== state.requestId) return;
         console.error('Book popover failed to load:', err);
+        if (silent) return;
         close();
         showToast(popover.dataset.errorLabel || 'This book is unavailable.', 'error');
       });
@@ -259,7 +588,7 @@
     if (!state.open) return;
     state.requestId++;
     teardownPanel();
-    if (state.mode === 'anchored') highlightAnchor(false);
+    zoomOut();
     state.open = false;
     state.anchor = null;
     state.mode = null;
@@ -267,8 +596,13 @@
     popover.style.display = 'none';
     popover.style.transform = '';
     popover.classList.remove('bp-mode-anchored', 'bp-mode-center', 'bp-mode-sheet', 'arrow-right', 'animating');
-    overlay.style.display = 'none';
-    overlay.classList.remove('dim');
+    // Fade the scrim out alongside the cover shrinking back, then hide it.
+    overlay.classList.add('scrim-leaving');
+    clearTimeout(scrimTimer);
+    scrimTimer = setTimeout(function() {
+      overlay.style.display = 'none';
+      overlay.classList.remove('dim', 'scrim-leaving');
+    }, ZOOM_MS);
     content.innerHTML = '';
     unlockScroll();
   }
@@ -288,7 +622,7 @@
   });
 
   window.addEventListener('resize', function() {
-    if (state.open) position();
+    if (state.open) position(true);
   });
 
   // Mobile sheet: drag the grabber down to dismiss.
@@ -322,6 +656,31 @@
     grabber.addEventListener('pointerup', end);
     grabber.addEventListener('pointercancel', end);
   })();
+
+  // After an inline edit, update this book's cards on the page underneath
+  // (title/author text, the data the popover preview uses, and the cover).
+  function refreshCards(panel) {
+    var id = panel.dataset.bookId;
+    var coverUrl = panel.dataset.coverUrl;
+    if (state.zoom && state.zoom.copy.tagName === 'IMG' && coverUrl) {
+      state.zoom.preview = null;
+      state.zoom.copy.src = coverUrl;
+    }
+    document.querySelectorAll('.book-cover[data-book-id="' + id + '"]').forEach(function(card) {
+      card.dataset.title = panel.dataset.title;
+      card.dataset.author = panel.dataset.author;
+      var t = card.querySelector('.book-row-title');
+      if (t) t.textContent = panel.dataset.title;
+      var a = card.querySelector('.book-row-author');
+      if (a) a.textContent = panel.dataset.author;
+      var img = card.querySelector('img');
+      if (img && coverUrl && img.getAttribute('src') !== coverUrl) {
+        img.removeAttribute('srcset');
+        img.src = coverUrl;
+        img.style.display = '';
+      }
+    });
+  }
 
   // --- panel behaviour (formerly details.js) ---
   function initPanel(panel, opts) {
@@ -361,21 +720,55 @@
       });
     });
 
-    // Description: clamp with Read more/less.
+    // Description: five lines, then "Read more" on the end of the fifth
+    // line (CSS: .truncated). Expanded, "Read less" goes at the end of the
+    // last paragraph so it reads as part of the text.
     var desc = $('#book-description');
     var descToggle = $('#description-toggle');
     if (desc && descToggle) {
+      var descWrap = descToggle.parentNode;
+      var lastTextBlock = function() {
+        var el = desc;
+        while (el.lastElementChild && /^(P|DIV|UL|OL|LI|BLOCKQUOTE|SECTION|ARTICLE)$/.test(el.lastElementChild.tagName)) {
+          el = el.lastElementChild;
+        }
+        return el;
+      };
       var checkTruncation = function() {
         if (desc.classList.contains('expanded')) return;
+        // Measure with the five-line limit applied, then keep it only if
+        // something is actually cut off.
+        desc.classList.add('truncated');
         var clipped = desc.scrollHeight > desc.clientHeight + 2;
-        descToggle.style.display = clipped ? '' : 'none';
         desc.classList.toggle('truncated', clipped);
+        descToggle.style.display = clipped ? '' : 'none';
       };
       checkTruncation();
-      if (document.fonts && document.fonts.ready) document.fonts.ready.then(checkTruncation);
+      // The popover was positioned before this ran; again now, so the
+      // description can grow into any spare room (descParts/fillDescription).
+      position();
+      if (document.fonts && document.fonts.ready) {
+        document.fonts.ready.then(function() { checkTruncation(); position(); });
+      }
       descToggle.addEventListener('click', function() {
         var expanded = desc.classList.toggle('expanded');
+        desc.style.maxHeight = '';
         descToggle.textContent = expanded ? descToggle.dataset.labelLess : descToggle.dataset.labelMore;
+        if (expanded) {
+          var block = lastTextBlock();
+          block.appendChild(document.createTextNode(' '));
+          block.appendChild(descToggle);
+        } else {
+          var space = descToggle.previousSibling;
+          if (space && space.nodeType === 3 && space.nodeValue === ' ') space.remove();
+          descWrap.appendChild(descToggle);
+        }
+        // Re-snap: expanded may need more rows; collapsed fits the rows again.
+        position();
+        // Back to the top of the description, not wherever "Read less"
+        // was at the end of it.
+        if (!expanded) desc.scrollIntoView({ block: 'nearest' });
+        descToggle.focus({ preventScroll: true });
       });
     }
 
@@ -469,7 +862,8 @@
       btn.innerHTML = removeIcon;
       tag.appendChild(a);
       tag.appendChild(btn);
-      shelvesRow.insertBefore(tag, shelfDropdown);
+      shelvesRow.insertBefore(tag, shelvesRow.querySelector('.bp-chips-empty'));
+      checkChipRows();
     }
 
     if (listView) {
@@ -510,6 +904,7 @@
           post(url, formWithToken()).then(function(res) {
             if (!res.ok) throw new Error('Failed');
             btn.closest('.book-detail-shelf-tag').remove();
+            checkChipRows();
             addShelfOption(shelfName, url.replace('/shelf/remove/', '/shelf/add/'));
           }).catch(function() { console.error('Failed to remove from shelf'); });
         };
@@ -536,6 +931,67 @@
       // Capture phase: the popover stops click propagation at its root.
       document.addEventListener('click', onDocClick, true);
       cleanups.push(function() { document.removeEventListener('click', onDocClick, true); });
+
+      // The shelves sit in the scrolling body, which would clip this menu,
+      // so it's pinned with position:fixed while open. The popover's
+      // backdrop-filter/transform make *it* the box fixed children are
+      // placed against — rather than assume that, measure where (0,0) lands
+      // and offset from there. Opens below the + button if it fits, else
+      // above. It follows the + button when the body scrolls or the window
+      // resizes (e.g. a phone keyboard opening for "New shelf"), and closes
+      // once the button scrolls out of view.
+      var shelfMenu = shelfDropdown.querySelector('.detail-action-popover');
+      var shelfSummary = shelfDropdown.querySelector('summary');
+      var bodyEl = panel.querySelector('.bp-body');
+      var closeShelfMenu = function() {
+        if (!shelfDropdown.open) return;
+        shelfDropdown.removeAttribute('open');
+        resetCreateForm();
+      };
+      var placeShelfMenu = function() {
+        if (!shelfMenu || !shelfDropdown.open) return;
+        var st = shelfMenu.style;
+        st.position = 'fixed';
+        st.margin = '0';
+        st.maxHeight = '';
+        st.overflowY = '';
+        st.bottom = 'auto';
+        st.left = '0px';
+        st.top = '0px';
+        var origin = shelfMenu.getBoundingClientRect();
+        var sr = shelfSummary.getBoundingClientRect();
+        var mw = shelfMenu.offsetWidth;
+        var mh = shelfMenu.offsetHeight;
+        var EDGE = 8;
+        var below = window.innerHeight - sr.bottom - 4 - EDGE;
+        var above = sr.top - 4 - EDGE;
+        var left = Math.max(EDGE, Math.min(sr.left, window.innerWidth - mw - EDGE));
+        var top;
+        if (mh <= below || below >= above) {
+          top = sr.bottom + 4;
+          if (mh > below) st.maxHeight = below + 'px';
+        } else {
+          var h = Math.min(mh, above);
+          top = sr.top - 4 - h;
+          if (mh > above) st.maxHeight = above + 'px';
+        }
+        if (st.maxHeight) st.overflowY = 'auto';
+        st.left = (left - origin.left) + 'px';
+        st.top = (top - origin.top) + 'px';
+      };
+      var followShelfButton = function() {
+        if (!shelfDropdown.open) return;
+        if (bodyEl) {
+          var br = bodyEl.getBoundingClientRect();
+          var sr = shelfSummary.getBoundingClientRect();
+          if (sr.bottom < br.top || sr.top > br.bottom) { closeShelfMenu(); return; }
+        }
+        placeShelfMenu();
+      };
+      shelfDropdown.addEventListener('toggle', placeShelfMenu);
+      if (bodyEl) bodyEl.addEventListener('scroll', followShelfButton, { passive: true });
+      window.addEventListener('resize', followShelfButton);
+      cleanups.push(function() { window.removeEventListener('resize', followShelfButton); });
     }
 
     if (showCreateBtn && createForm) {
@@ -543,7 +999,8 @@
         e.preventDefault();
         listView.style.display = 'none';
         createForm.style.display = '';
-        createInput.focus();
+        if (typeof placeShelfMenu === 'function') placeShelfMenu(); // it changed size
+        createInput.focus({ preventScroll: true });
       });
       createSubmit.addEventListener('click', function() {
         var name = createInput.value.trim();
@@ -630,6 +1087,225 @@
       }
     }
 
+    // --- One-line chip rows (shelves, tags) with "Show all" ---
+    function checkChipRows() {
+      panel.querySelectorAll('.bp-chip-row').forEach(function(row) {
+        var chips = row.querySelector('.bp-chips');
+        var btn = row.querySelector('.bp-show-all');
+        if (!chips || !btn) return;
+        if (row.classList.contains('expanded')) {
+          // Collapse again if it no longer needs more than a line.
+          row.classList.remove('expanded');
+          var stillOverflows = chips.scrollHeight > chips.clientHeight + 2;
+          row.classList.toggle('expanded', stillOverflows);
+          btn.hidden = !stillOverflows;
+          btn.textContent = stillOverflows ? btn.dataset.labelLess : btn.dataset.labelMore;
+          return;
+        }
+        btn.hidden = !(chips.scrollHeight > chips.clientHeight + 2);
+        btn.textContent = btn.dataset.labelMore;
+      });
+    }
+    panel.querySelectorAll('.bp-show-all').forEach(function(btn) {
+      btn.addEventListener('click', function() {
+        var row = btn.closest('.bp-chip-row');
+        var expanded = row.classList.toggle('expanded');
+        btn.textContent = expanded ? btn.dataset.labelLess : btn.dataset.labelMore;
+        position();
+      });
+    });
+    checkChipRows();
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(checkChipRows);
+    window.addEventListener('resize', checkChipRows);
+    cleanups.push(function() { window.removeEventListener('resize', checkChipRows); });
+
+    // --- Inline editing ---
+    var editForm = panel.querySelector('.bp-edit');
+    if (editForm) initEditor(editForm);
+
+    function setEditing(on) {
+      panel.classList.toggle('is-editing', on);
+      closeMenus();
+      if (on) {
+        var first = editForm.querySelector('input[name="title"]');
+        if (first) first.focus({ preventScroll: true });
+        editForm.querySelector('.bp-edit-body').scrollTop = 0;
+      }
+      position();
+    }
+
+    panel.querySelectorAll('.bp-edit-open').forEach(function(link) {
+      link.addEventListener('click', function(e) {
+        if (!editForm) return; // no inline editor rendered: fall back to the page
+        e.preventDefault();
+        setEditing(true);
+      });
+    });
+
+    function initEditor(form) {
+      var messages = form.querySelector('.bp-edit-messages');
+      var saveBtn = form.querySelector('.bp-edit-save');
+      var saveLabel = saveBtn.textContent;
+
+      form.querySelector('.bp-edit-cancel').addEventListener('click', function() {
+        form.reset();
+        resetRich();
+        previewZoomCover(null);
+        var nameEl = form.querySelector('.bp-edit-cover-name');
+        if (nameEl) nameEl.textContent = '';
+        messages.innerHTML = '';
+        setEditing(false);
+      });
+
+      // Star rating: click a star to set, click the current one to clear.
+      var ratingInput = form.querySelector('input[name="rating"]');
+      var stars = form.querySelectorAll('.bp-edit-star');
+      function paintStars(value) {
+        stars.forEach(function(star) {
+          var v = parseInt(star.dataset.value, 10);
+          star.classList.toggle('filled', v <= value);
+          star.setAttribute('aria-checked', v === value ? 'true' : 'false');
+        });
+      }
+      stars.forEach(function(star) {
+        star.addEventListener('click', function() {
+          var v = parseInt(star.dataset.value, 10);
+          var cur = parseInt(ratingInput.value, 10) || 0;
+          var next = v === cur ? 0 : v;
+          ratingInput.value = next ? String(next) : '';
+          paintStars(next);
+        });
+      });
+      var initialRating = ratingInput.value;
+
+      // Description: rich text edited in place; only copied into the form
+      // if actually changed.
+      var rich = form.querySelector('.bp-edit-rich');
+      var commentsInput = form.querySelector('input[name="comments"]');
+      var initialRich = rich ? rich.innerHTML : '';
+      var richDirty = false;
+      if (rich) rich.addEventListener('input', function() { richDirty = true; });
+      function resetRich() {
+        if (rich) rich.innerHTML = initialRich;
+        richDirty = false;
+        ratingInput.value = initialRating;
+        paintStars(parseInt(initialRating, 10) || 0);
+      }
+
+      // Identifiers: add/remove rows.
+      var idList = form.querySelector('.bp-edit-identifiers');
+      var addIdBtn = form.querySelector('.bp-edit-add-identifier');
+      idList.addEventListener('click', function(e) {
+        var rm = e.target.closest('.bp-edit-remove');
+        if (rm) rm.closest('.bp-edit-identifier').remove();
+      });
+      addIdBtn.addEventListener('click', function() {
+        var row = document.createElement('div');
+        row.className = 'bp-edit-identifier';
+        var t = document.createElement('input');
+        t.type = 'text';
+        t.className = 'bp-edit-field bp-edit-id-type';
+        t.placeholder = addIdBtn.dataset.placeholderType;
+        var v = document.createElement('input');
+        v.type = 'text';
+        v.className = 'bp-edit-field bp-edit-id-val';
+        v.placeholder = addIdBtn.dataset.placeholderVal;
+        var rm = document.createElement('button');
+        rm.type = 'button';
+        rm.className = 'bp-edit-remove';
+        rm.setAttribute('aria-label', addIdBtn.dataset.labelRemove);
+        rm.innerHTML = '&times;';
+        row.appendChild(t);
+        row.appendChild(v);
+        row.appendChild(rm);
+        idList.appendChild(row);
+        t.focus();
+      });
+
+      // Cover file: preview it on the enlarged grid cover, name it here.
+      var coverFile = form.querySelector('input[name="btn-upload-cover"]');
+      var coverName = form.querySelector('.bp-edit-cover-name');
+      if (coverFile) {
+        coverFile.addEventListener('change', function() {
+          var file = coverFile.files && coverFile.files[0];
+          if (coverName) coverName.textContent = file ? file.name : '';
+          if (!file) { previewZoomCover(null); return; }
+          var reader = new FileReader();
+          reader.onload = function(ev) { previewZoomCover(ev.target.result); };
+          reader.readAsDataURL(file);
+        });
+      }
+
+      function showMessages(list) {
+        messages.innerHTML = '';
+        list.forEach(function(m) {
+          var div = document.createElement('div');
+          div.className = 'bp-edit-message bp-edit-message-' + (m.category === 'danger' ? 'error' : m.category);
+          div.textContent = m.message;
+          messages.appendChild(div);
+        });
+        if (list.length) messages.scrollIntoView({ block: 'nearest' });
+      }
+
+      form.addEventListener('submit', function(e) {
+        e.preventDefault();
+        if (saveBtn.disabled) return;
+
+        // Identifier inputs are named after their type, which may have
+        // been edited; rename from the current values (blank rows skipped).
+        idList.querySelectorAll('.bp-edit-identifier').forEach(function(row) {
+          var t = row.querySelector('.bp-edit-id-type');
+          var v = row.querySelector('.bp-edit-id-val');
+          var type = t.value.trim();
+          if (type && v.value.trim()) {
+            t.name = 'identifier-type-' + type;
+            v.name = 'identifier-val-' + type;
+          } else {
+            t.removeAttribute('name');
+            v.removeAttribute('name');
+          }
+        });
+        if (rich && richDirty) commentsInput.value = rich.innerHTML;
+
+        saveBtn.disabled = true;
+        saveBtn.textContent = saveBtn.dataset.labelSaving;
+        messages.innerHTML = '';
+
+        fetch(form.action, {
+          method: 'POST',
+          body: new FormData(form),
+          headers: { 'X-Requested-With': 'XMLHttpRequest', 'X-CSRFToken': token },
+          credentials: 'same-origin'
+        })
+          .then(function(res) {
+            var type = res.headers.get('Content-Type') || '';
+            if (type.indexOf('application/json') === -1) throw new Error('HTTP ' + res.status);
+            return res.json();
+          })
+          .then(function(data) {
+            var list = (data && data.messages) || [];
+            if (!data || !data.success) {
+              showMessages(list.length ? list : [{ category: 'error', message: 'Could not save changes.' }]);
+              return;
+            }
+            list.forEach(function(m) { showToast(m.message, m.category); });
+            return loadPanel(bookId, {}, true).then(function(newPanel) {
+              if (newPanel) refreshCards(newPanel);
+            });
+          })
+          .catch(function(err) {
+            console.error('Saving book failed:', err);
+            showMessages([{ category: 'error', message: 'Could not save changes.' }]);
+          })
+          .then(function() {
+            if (saveBtn.isConnected) {
+              saveBtn.disabled = false;
+              saveBtn.textContent = saveLabel;
+            }
+          });
+      });
+    }
+
     // In-app library links (author, series, tags, shelves, language): while
     // audio is playing, navigate in place so playback isn't cut off by a
     // full page load.
@@ -660,6 +1336,11 @@
     try { url = new URL(a.href, window.location.href); } catch (err) { return; }
     if (url.origin !== window.location.origin) return;
     var path = url.pathname;
+    // On the full edit page, its close/cancel links point at /book/<id>
+    // meaning "leave this page": let them navigate (the server sends them
+    // to the library with this book's popover open) instead of stacking a
+    // popover on top of the editor.
+    if (document.getElementById('book_edit_frm') && !popover.contains(a)) return;
     var m = path.match(/\/book\/(\d+)\/?$/);
     if (m && !/\/admin\/book\//.test(path)) {
       e.preventDefault();

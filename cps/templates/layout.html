@@ -13,7 +13,21 @@
     <link rel="icon" type="image/x-icon" href="{{ url_for('static', filename='favicon.ico') }}">
     <link href="{{ url_for('static', filename='css/style.css') }}" rel="stylesheet" media="screen">
     <script>
+      // The signed-in user's theme as saved on their account (null if
+      // signed out or never saved). It wins over this browser's copy in
+      // localStorage, so the theme follows the user across devices; the
+      // local copy is still what paints before anything loads.
+      window.BOOKBAG_ACCOUNT_THEME = {% if current_user.is_authenticated and not current_user.is_anonymous and current_user.view_settings %}{{ (current_user.view_settings.get('theme') or none)|tojson }}{% else %}null{% endif %};
       (function() {
+        try {
+          var t = window.BOOKBAG_ACCOUNT_THEME;
+          var hex = /^#[0-9a-f]{3}([0-9a-f]{3})?$/i;
+          if (t && typeof t === 'object') {
+            if (t.mode === 'dark' || t.mode === 'light') localStorage.setItem('bookbag.theme.mode', t.mode);
+            if (hex.test(t.primaryLight || '')) localStorage.setItem('bookbag.theme.primaryColorLight', t.primaryLight);
+            if (hex.test(t.primaryDark || '')) localStorage.setItem('bookbag.theme.primaryColorDark', t.primaryDark);
+          }
+        } catch (e) {}
         try {
           var isDark = localStorage.getItem('bookbag.theme.mode') === 'dark';
           var light = localStorage.getItem('bookbag.theme.primaryColorLight');
@@ -23,6 +37,57 @@
           if (isDark) document.documentElement.setAttribute('data-theme', 'dark');
         } catch (e) {}
       })();
+
+      // Picks the ink for chrome that sits straight on the theme color
+      // (the books action bar when scrolled to the top): white wherever it
+      // reaches 3:1 contrast against --primary, the theme's dark text on
+      // the light swatches (orange, pink, blue) where white can't.
+      window.updateChromeInk = function() {
+        try {
+          var root = document.documentElement;
+          var c = (root.style.getPropertyValue('--primary') ||
+                   getComputedStyle(root).getPropertyValue('--primary') || '').trim();
+          var rgb = null, m;
+          if ((m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(c))) {
+            var h = m[1].length === 3 ? m[1].replace(/./g, '$&$&') : m[1];
+            rgb = [0, 2, 4].map(function(i) { return parseInt(h.substr(i, 2), 16); });
+          } else if ((m = /^rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)/i.exec(c))) {
+            rgb = [+m[1], +m[2], +m[3]];
+          }
+          if (!rgb) return;
+          var lin = rgb.map(function(v) {
+            v /= 255;
+            return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+          });
+          var lum = 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2];
+          root.setAttribute('data-chrome-ink', 1.05 / (lum + 0.05) >= 3 ? 'light' : 'dark');
+        } catch (e) {}
+      };
+      window.updateChromeInk();
+
+      // Dark mode edges: buttons, menus and panels get an outline in the
+      // theme's light-mode color (style.css, "Dark mode edges"). How much
+      // of the color goes into the outline depends on how bright it is, so
+      // every theme's edge looks about as strong: a dim green or purple
+      // goes in nearly full, a bright peach or pink much less.
+      window.updateThemeEdge = function() {
+        try {
+          var root = document.documentElement;
+          var c = localStorage.getItem('bookbag.theme.primaryColorLight') || '#F94C4C';
+          var m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(c);
+          if (!m) return;
+          var h = m[1].length === 3 ? m[1].replace(/./g, '$&$&') : m[1];
+          var lin = [0, 2, 4].map(function(i) {
+            var v = parseInt(h.substr(i, 2), 16) / 255;
+            return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+          });
+          var lum = 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2];
+          var mix = Math.max(0.35, Math.min(1, 0.1 / Math.max(0.01, lum - 0.02)));
+          root.style.setProperty('--theme-light', '#' + h);
+          root.style.setProperty('--edge-mix', Math.round(mix * 100) + '%');
+        } catch (e) {}
+      };
+      window.updateThemeEdge();
     </script>
   </head>
 
@@ -147,9 +212,8 @@
 <div id="popover-overlay"></div>
 <div class="main-content-area">
     <div class="action-bar">{% if request.endpoint in ('web.index', 'web.books', 'web.books_list') %}<div class="action-bar-group"><details class="filter-options-dropdown">
-    <summary id="mobile-filters-toggle" class="sort-button mobile-filters-btn">
+    <summary id="mobile-filters-toggle" class="sort-button icon-pill mobile-filters-btn" aria-label="{{ _('Filters') }}">
       <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="#581C1C" viewBox="0 0 256 256"><path d="M230.6,49.53A15.81,15.81,0,0,0,216,40H40A16,16,0,0,0,28.19,66.76l.08.09L96,139.17V216a16,16,0,0,0,24.87,13.32l32-21.34A16,16,0,0,0,160,194.66V139.17l67.74-72.32.08-.09A15.8,15.8,0,0,0,230.6,49.53ZM40,56h0Zm106.18,74.58A8,8,0,0,0,144,136v58.66L112,216V136a8,8,0,0,0-2.16-5.47L40,56H216Z"></path></svg>
-      Filter
     </summary>
     <div class="filter-options-popover">
       <div class="filter-options-popover-arrow"></div>
@@ -197,6 +261,14 @@
           <button class="filter-show-more" type="button">Show {{ g.shelves_access|length - 5 }} more</button>
           {% endif %}
           {% endif %}
+        </div>
+      </details>
+
+      <details class="filter-section" open>
+        <summary class="filter-section-title">{{ _('Book Type') }}</summary>
+        <div class="filter-options">
+          <label><input type="checkbox" data-filter-type="booktype" data-filter-value="text"> {{ _('Text') }}</label>
+          <label><input type="checkbox" data-filter-type="booktype" data-filter-value="audio"> {{ _('Audiobook') }}</label>
         </div>
       </details>
 
@@ -302,13 +374,17 @@
       </div>
       </div>
     </div>
-  </details>{% block sort_control %}{% endblock %}</div>{% endif %}<div class="action-bar-group">{% block action_bar %}{% endblock %}{% block search_control %}{% endblock %}{% if not g.get('setup_mode') and request.endpoint in ('web.index', 'web.books', 'web.books_list') and (current_user.is_authenticated or g.allow_anonymous) %}<details class="user-popover" id="mobile-user-popover">
-      <summary class="nav-button">
-         <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" fill="#000000" viewBox="0 0 256 256"><path d="M128,24A104,104,0,1,0,232,128,104.11,104.11,0,0,0,128,24ZM74.08,197.5a64,64,0,0,1,107.84,0,87.83,87.83,0,0,1-107.84,0ZM96,120a32,32,0,1,1,32,32A32,32,0,0,1,96,120Zm97.76,66.41a79.66,79.66,0,0,0-36.06-28.75,48,48,0,1,0-59.4,0,79.66,79.66,0,0,0-36.06,28.75,88,88,0,1,1,131.52,0Z"></path></svg>
+  </details>{% block sort_control %}{% endblock %}{% block view_control %}{% endblock %}</div>{% endif %}<div class="action-bar-group">{% block action_bar %}{% endblock %}{% block search_control %}{% endblock %}{% if not g.get('setup_mode') and request.endpoint in ('web.index', 'web.books', 'web.books_list') and (current_user.is_authenticated or g.allow_anonymous) %}<details class="user-popover" id="mobile-user-popover">
+      <summary class="sort-button icon-pill profile-btn" aria-label="{{ _('Account') }}">
+         <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="#581C1C" viewBox="0 0 256 256"><path d="M128,28A100,100,0,1,0,228,128,100.11,100.11,0,0,0,128,28ZM68.87,198.42a68,68,0,0,1,118.26,0,91.8,91.8,0,0,1-118.26,0Zm124.3-5.55a75.61,75.61,0,0,0-44.51-34,44,44,0,1,0-41.32,0,75.61,75.61,0,0,0-44.51,34,92,92,0,1,1,130.34,0ZM128,156a36,36,0,1,1,36-36A36,36,0,0,1,128,156Z"></path></svg>
       </summary>
       <div class="user-popover-menu">
         <div class="user-popover-arrow"></div>
-        <h3>{{ current_user.name }}</h3>
+        <div class="up-view">
+        <div class="up-identity">
+          <h3 class="up-name">{{ current_user.name }}</h3>
+          {% if not current_user.is_anonymous and current_user.email %}<div class="up-email">{{ current_user.email }}</div>{% endif %}
+        </div>
         <div class="form-group themes" id="primary-theme-picker">
           <div class="theme-swatches">
             <div class="view-toggle dark-mode-toggle-row" id="dark-mode-toggle-row" role="group" aria-label="{{ _('Theme') }}">
@@ -341,15 +417,9 @@
         </button>
         {% endif %}
         {% else %}
-        <button class="user-popup-button" data-profile-url="{{url_for('web.profile')}}" onclick="navigateToProfile()">
+        <button type="button" class="user-popup-button up-edit-open" data-profile-url="{{url_for('web.profile')}}">
           <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="#000000" viewBox="0 0 256 256"><path d="M230.92,212c-15.23-26.33-38.7-45.21-66.09-54.16a72,72,0,1,0-73.66,0C63.78,166.78,40.31,185.66,25.08,212a8,8,0,1,0,13.85,8c18.84-32.56,52.14-52,89.07-52s70.23,19.44,89.07,52a8,8,0,1,0,13.85-8ZM72,96a56,56,0,1,1,56,56A56.06,56.06,0,0,1,72,96Z"></path></svg>
           Edit Profile
-        </button>
-        {% endif %}
-        {% if current_user.role_upload() and g.allow_upload and request.endpoint in ('web.index', 'web.books', 'web.books_list') %}
-        <button class="user-popup-button" onclick="window.Popovers.closeAll(); var fab = document.getElementById('fab-upload-btn'); if (fab) fab.click();">
-          <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="#000000" viewBox="0 0 256 256"><path d="M224,152v56a16,16,0,0,1-16,16H48a16,16,0,0,1-16-16V152a8,8,0,0,1,16,0v56H208V152a8,8,0,0,1,16,0ZM93.66,101.66,120,75.31V168a8,8,0,0,0,16,0V75.31l26.34,26.35a8,8,0,0,0,11.32-11.32l-40-40a8,8,0,0,0-11.32,0l-40,40a8,8,0,0,0,11.32,11.32Z"></path></svg>
-          Upload
         </button>
         {% endif %}
         {% if current_user.role_admin() %}
@@ -363,6 +433,11 @@
             <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="#000000" viewBox="0 0 256 256"><path d="M120,216a8,8,0,0,1-8,8H48a8,8,0,0,1-8-8V40a8,8,0,0,1,8-8h64a8,8,0,0,1,0,16H56V208h56A8,8,0,0,1,120,216Zm109.66-93.66-40-40a8,8,0,0,0-11.32,11.32L204.69,120H112a8,8,0,0,0,0,16h92.69l-26.35,26.34a8,8,0,0,0,11.32,11.32l40-40A8,8,0,0,0,229.66,122.34Z"></path></svg>
             Sign Out
         </button>
+        {% endif %}
+        </div>
+        {% if not current_user.is_anonymous %}
+        {#- Filled with profile_edit.html by profile-popover.js on "Edit Profile". -#}
+        <div class="up-edit" data-src="{{ url_for('web.profile') }}" data-error-label="{{ _("Couldn't load your profile") }}"></div>
         {% endif %}
       </div>
     </details>{% endif %}</div></div>
@@ -382,7 +457,7 @@
   data-label-remove-shelf="{{ _('Remove Book from "%s"?') }}">
   <div id="book-popover-arrow"></div>
   <div class="book-popover-grabber" aria-hidden="true"></div>
-  <button id="popover-close" type="button" aria-label="{{ _('Close') }}">&times;</button>
+  <button id="popover-close" type="button" aria-label="{{ _('Close') }}"><svg width="16" height="16" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M205.66,194.34a8,8,0,0,1-11.32,11.32L128,139.31,61.66,205.66a8,8,0,0,1-11.32-11.32L116.69,128,50.34,61.66A8,8,0,0,1,61.66,50.34L128,116.69l66.34-66.35a8,8,0,0,1,11.32,11.32L139.31,128Z"></path></svg></button>
   <div id="book-popover-content"></div>
 </div>
 
@@ -399,10 +474,9 @@
 
 {#- Floating audiobook player (static/js/audio-player.js). Outside the
     swapped content area so playback survives in-app navigation; floats
-    above the app and can be dragged to any corner or expanded. -#}
+    in the bottom-right corner and can be expanded. -#}
 <div id="audio-player" class="audio-player" hidden data-auth="{{ '1' if not current_user.is_anonymous else '0' }}" data-error-label="{{ _("Couldn't load this audio file") }}" aria-label="{{ _('Audio player') }}" role="region">
   <audio id="audio-player-el" preload="metadata"></audio>
-  <div class="ap-drag-handle" aria-hidden="true"></div>
   <div class="ap-main">
     <button type="button" class="ap-cover" id="ap-cover" aria-label="{{ _('Expand player') }}">
       <img id="ap-cover-img" alt="">
@@ -538,17 +612,52 @@
         return document.documentElement.getAttribute('data-theme') === 'dark';
       }
 
+      // Saves the theme to the signed-in user's account (the same per-user
+      // view settings the sort order uses), so other devices pick it up on
+      // their next page load. Short delay so clicking through swatches
+      // sends one request.
+      var ACCOUNT_THEME_ENABLED = {{ 'true' if current_user.is_authenticated and not current_user.is_anonymous else 'false' }};
+      var saveThemeTimer = null;
+      function saveAccountTheme() {
+        if (!ACCOUNT_THEME_ENABLED) return;
+        clearTimeout(saveThemeTimer);
+        saveThemeTimer = setTimeout(function() {
+          var theme;
+          try {
+            theme = {
+              mode: localStorage.getItem(DARK_MODE_KEY) === 'dark' ? 'dark' : 'light',
+              primaryLight: localStorage.getItem(PRIMARY_LIGHT_KEY) || null,
+              primaryDark: localStorage.getItem(PRIMARY_DARK_KEY) || null
+            };
+          } catch (e) { return; }
+          var csrf = document.querySelector('meta[name="csrf-token"]');
+          fetch('{{ url_for('web.update_view') }}', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-CSRFToken': csrf ? csrf.content : ''
+            },
+            body: JSON.stringify({ theme: theme })
+          }).then(function(r) {
+            if (r.ok) window.BOOKBAG_ACCOUNT_THEME = theme;
+          }).catch(function() { /* stays saved in this browser */ });
+        }, 400);
+      }
+
       window.selectPrimaryColor = function(btn) {
         var light = btn.dataset.colorLight;
         var dark = btn.dataset.colorDark;
         document.documentElement.style.setProperty('--primary', isDarkMode() ? dark : light);
+        if (window.updateChromeInk) window.updateChromeInk();
         try {
           localStorage.setItem(PRIMARY_LIGHT_KEY, light);
           localStorage.setItem(PRIMARY_DARK_KEY, dark);
         } catch (e) {}
+        if (window.updateThemeEdge) window.updateThemeEdge();
         document.querySelectorAll('.primary-swatch').forEach(function(swatch) {
           swatch.classList.toggle('active', swatch === btn);
         });
+        saveAccountTheme();
       };
 
       window.setDarkMode = function(isDark) {
@@ -566,10 +675,12 @@
           var c = isDark ? (dark || light) : light;
           if (c) document.documentElement.style.setProperty('--primary', c);
         } catch (e) {}
+        if (window.updateChromeInk) window.updateChromeInk();
         var lightBtn = document.getElementById('light-mode-btn');
         var darkBtn = document.getElementById('dark-mode-btn');
         if (lightBtn) lightBtn.setAttribute('aria-pressed', isDark ? 'false' : 'true');
         if (darkBtn) darkBtn.setAttribute('aria-pressed', isDark ? 'true' : 'false');
+        saveAccountTheme();
       };
 
       // Re-syncs the popover's visual controls (active swatch, light/dark
@@ -594,6 +705,16 @@
         } catch (e) {}
       };
       window.syncThemeControls();
+
+      // First load since themes became per-account: nothing saved on the
+      // account yet, so this browser's current theme becomes the
+      // account's.
+      try {
+        if (ACCOUNT_THEME_ENABLED && !window.BOOKBAG_ACCOUNT_THEME &&
+            (localStorage.getItem(PRIMARY_LIGHT_KEY) || localStorage.getItem(DARK_MODE_KEY))) {
+          saveAccountTheme();
+        }
+      } catch (e) {}
     </script>
 
     <script>
@@ -629,7 +750,7 @@
         }
 
         function registerDetailsPopovers() {
-          document.querySelectorAll('details.user-popover, details.sort-dropdown, details.detail-icon-dropdown, details.detail-action-dropdown, details.view-options-dropdown, details.filter-options-dropdown').forEach(function(d) {
+          document.querySelectorAll('details.user-popover, details.sort-dropdown, details.detail-icon-dropdown, details.detail-action-dropdown, details.view-options-dropdown, details.filter-options-dropdown, details.upload-dropdown').forEach(function(d) {
             if (d.dataset.popoverRegistered) return;
             d.dataset.popoverRegistered = 'true';
             var close = register(function() {
@@ -666,7 +787,7 @@
         // a keyboard user tabbing to and activating some other control is
         // intentional, not an accidental tap position.
         function openDetailsPopovers() {
-          return document.querySelectorAll('details.sort-dropdown[open], details.user-popover[open], details.detail-icon-dropdown[open], details.detail-action-dropdown[open], details.view-options-dropdown[open], details.filter-options-dropdown[open]');
+          return document.querySelectorAll('details.sort-dropdown[open], details.user-popover[open], details.detail-icon-dropdown[open], details.detail-action-dropdown[open], details.view-options-dropdown[open], details.filter-options-dropdown[open], details.upload-dropdown[open]');
         }
         var suppressNextPopoverClick = false;
         document.addEventListener('pointerdown', function(e) {
@@ -711,21 +832,80 @@
 
     <script>
     // --- SPA-like AJAX navigation ---
-    function initFilterShowMore() {
-      document.querySelectorAll('.filter-show-more').forEach(function(btn) {
-        if (btn.dataset.bound) return;
-        btn.dataset.bound = 'true';
-        var container = btn.closest('.filter-options');
-        var overflow = container.querySelectorAll('.filter-overflow');
-        var expanded = false;
-        var count = overflow.length;
-        btn.addEventListener('click', function() {
-          expanded = !expanded;
-          overflow.forEach(function(el) { el.style.display = expanded ? '' : 'none'; });
-          btn.textContent = expanded ? 'Show less' : 'Show ' + count + ' more';
-        });
+    // --- Filter lists ---
+    // Applied filters come first: within each list the checked items move
+    // to the top, and lists with anything checked move above the rest.
+    // Everything else keeps its original place, so unchecking puts an
+    // item back where it was. reorderFilters() is called by books-page.js
+    // at moments the lists aren't under the pointer (page load, the
+    // filters popover closing, the pointer leaving the pinned sidebar),
+    // never mid-click, so items don't jump out from under the cursor.
+    function filterListItems(list) {
+      return Array.prototype.filter.call(list.children, function(el) {
+        return el.matches('label, .shelf-filter-item');
       });
     }
+    function hasCheckedFilter(el) {
+      return el.querySelector('input[type="checkbox"]:checked') ? 1 : 0;
+    }
+
+    // Hides items past the list's limit (data-max-visible, never fewer
+    // than the checked ones) unless "Show more" expanded it.
+    function layoutFilterList(list) {
+      var max = parseInt(list.dataset.maxVisible, 10);
+      if (!max) return;
+      var items = filterListItems(list);
+      var limit = Math.max(max, items.filter(hasCheckedFilter).length);
+      var expanded = list.dataset.expanded === 'true';
+      var hidden = 0;
+      items.forEach(function(el, i) {
+        var over = i >= limit;
+        el.classList.toggle('filter-overflow', over);
+        el.style.display = over && !expanded ? 'none' : '';
+        if (over) hidden++;
+      });
+      var btn = list.querySelector('.filter-show-more');
+      if (btn) {
+        btn.hidden = hidden === 0;
+        btn.textContent = expanded ? 'Show less' : 'Show ' + hidden + ' more';
+      }
+    }
+
+    function byCheckedThenOrder(a, b) {
+      return (hasCheckedFilter(b) - hasCheckedFilter(a)) || (a.dataset.order - b.dataset.order);
+    }
+
+    window.reorderFilters = function(root) {
+      root = root || document.getElementById('sidebar-filters');
+      if (!root) return;
+      root.querySelectorAll('.filter-options').forEach(function(list) {
+        var items = filterListItems(list);
+        items.forEach(function(el, i) { if (el.dataset.order === undefined) el.dataset.order = i; });
+        var btn = list.querySelector('.filter-show-more');
+        items.slice().sort(byCheckedThenOrder).forEach(function(el) { list.insertBefore(el, btn); });
+        layoutFilterList(list);
+      });
+      var sections = Array.prototype.filter.call(root.children, function(el) {
+        return el.classList.contains('filter-section');
+      });
+      if (!sections.length) return;
+      sections.forEach(function(el, i) { if (el.dataset.order === undefined) el.dataset.order = i; });
+      var anchor = sections[sections.length - 1].nextSibling;
+      sections.slice().sort(byCheckedThenOrder).forEach(function(el) { root.insertBefore(el, anchor); });
+    };
+
+    // "Show N more" / "Show less" (delegated: the filter markup is
+    // replaced on in-app navigation).
+    document.addEventListener('click', function(e) {
+      var btn = e.target.closest('.filter-show-more');
+      if (!btn) return;
+      var list = btn.closest('.filter-options');
+      if (!list) return;
+      list.dataset.expanded = list.dataset.expanded === 'true' ? 'false' : 'true';
+      layoutFilterList(list);
+    });
+    // Kept for its callers; the delegated handler above does the work.
+    function initFilterShowMore() {}
 
     // Execute script tags inside a container (innerHTML doesn't run scripts)
     function executePageScripts(container, callback) {
@@ -875,6 +1055,8 @@
     document.addEventListener('click', function(e) {
       var link = e.target.closest('.admin-section-link');
       if (!link) return;
+      // In the settings window, settings-window.js switches sections.
+      if (link.closest('.settings-overlay')) return;
       var target = document.querySelector(link.getAttribute('href'));
       if (target) {
         e.preventDefault();
@@ -901,7 +1083,9 @@
 
       window.Popovers.closeAll();
 
-      fetch(url)
+      // The header tells routes that only exist inside an overlay (e.g.
+      // /settings) that this is that overlay asking, not a direct visit.
+      fetch(url, { headers: { 'X-Overlay-Request': '1' } })
         .then(function(r) { return r.text(); })
         .then(function(html) {
           var doc = new DOMParser().parseFromString(html, 'text/html');
@@ -912,14 +1096,31 @@
           var newPageScripts = doc.getElementById('page-scripts');
           var newTitle = doc.querySelector('title');
 
+          // Settings opens as a window (a centered panel over the dimmed
+          // app, or a full-screen sheet on phones) rather than a layer
+          // covering the page; see settings-window.js.
+          var isSettings = !!(newSidebar && newSidebar.classList.contains('sidebar-admin'));
+
           overlayEl = document.createElement('div');
           overlayEl.id = 'page-overlay';
-          overlayEl.className = 'page-overlay';
+          overlayEl.className = 'page-overlay' + (isSettings ? ' settings-overlay' : '');
 
-          // aside.sidebar (e.g. Settings' anchor-nav) is adopted as its
+          // Children go in the panel for Settings, straight in the
+          // overlay otherwise.
+          var hostEl = overlayEl;
+          if (isSettings) {
+            hostEl = document.createElement('div');
+            hostEl.className = 'settings-panel';
+            hostEl.setAttribute('role', 'dialog');
+            hostEl.setAttribute('aria-modal', 'true');
+            hostEl.setAttribute('aria-label', 'Settings');
+            overlayEl.appendChild(hostEl);
+          }
+
+          // aside.sidebar (e.g. Settings' section list) is adopted as its
           // own private copy — never the live one, which belongs to
           // whatever's underneath (Books' filter sidebar, or none).
-          if (newSidebar) overlayEl.appendChild(newSidebar);
+          if (newSidebar) hostEl.appendChild(newSidebar);
 
           var contentArea = document.createElement('div');
           contentArea.className = 'main-content-area';
@@ -934,7 +1135,29 @@
 
           contentArea.appendChild(actionBarEl);
           contentArea.appendChild(mainWrapperEl);
-          overlayEl.appendChild(contentArea);
+          hostEl.appendChild(contentArea);
+
+          if (isSettings) {
+            var closeBtn = document.createElement('button');
+            closeBtn.type = 'button';
+            closeBtn.className = 'settings-close';
+            closeBtn.setAttribute('aria-label', 'Close settings');
+            closeBtn.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 256 256" aria-hidden="true"><path d="M205.66,194.34a8,8,0,0,1-11.32,11.32L128,139.31,61.66,205.66a8,8,0,0,1-11.32-11.32L116.69,128,50.34,61.66A8,8,0,0,1,61.66,50.34L128,116.69l66.34-66.35a8,8,0,0,1,11.32,11.32L139.31,128Z"></path></svg>';
+            closeBtn.addEventListener('click', function() { window.closeCurrentPage(); });
+            hostEl.appendChild(closeBtn);
+
+            // A click on the dimmed area outside the panel closes it, but
+            // only when the press also started there: dragging a text
+            // selection out of the panel ends in a click on the overlay.
+            var downOnBackdrop = false;
+            overlayEl.addEventListener('pointerdown', function(e) {
+              downOnBackdrop = e.target === overlayEl;
+            });
+            overlayEl.addEventListener('click', function(e) {
+              if (downOnBackdrop && e.target === overlayEl) window.closeCurrentPage();
+              downOnBackdrop = false;
+            });
+          }
 
           // The fetched page's block-js content runs from its own
           // private container, not the shared global #page-scripts —
@@ -947,8 +1170,12 @@
 
           document.querySelector('.app-wrapper').appendChild(overlayEl);
 
-          overlaySavedNavSlot = document.querySelector('#nav-slot').innerHTML;
-          if (newNavSlot) swapNavSlot(newNavSlot.innerHTML);
+          // The settings window has its own close button and sits over
+          // the navbar, so the navbar stays as it is underneath.
+          if (!isSettings) {
+            overlaySavedNavSlot = document.querySelector('#nav-slot').innerHTML;
+            if (newNavSlot) swapNavSlot(newNavSlot.innerHTML);
+          }
 
           overlaySavedTitle = document.title;
           if (newTitle) document.title = newTitle.textContent;
@@ -966,17 +1193,46 @@
           });
 
           overlayPathname = new URL(url, window.location.origin).pathname;
-          history.pushState({ overlay: true }, '', url);
+          // depth: how many history entries this overlay has pushed, so
+          // closing it can go back past all of them (settings-window.js
+          // adds entries for its own levels).
+          history.pushState({ overlay: true, depth: 1 }, '', url);
           window.Popovers.registerDetailsPopovers();
+
+          if (isSettings && window.SettingsWindow) {
+            window.SettingsWindow.open(overlayEl, url);
+            var firstFocus = overlayEl.querySelector('.admin-section-link.is-active') || overlayEl.querySelector('.settings-close');
+            if (firstFocus) firstFocus.focus({ preventScroll: true });
+          }
         })
         .catch(function(err) {
-          console.error('Overlay page load failed, falling back:', err);
-          window.location.href = url;
+          // No fallback to loading the page directly: /settings redirects
+          // a direct load back here to reopen the window, which would loop.
+          console.error('Overlay page load failed:', err);
+          if (!overlayEl) {
+            var container = document.getElementById('toast-container');
+            if (!container) {
+              container = document.createElement('div');
+              container.id = 'toast-container';
+              document.body.appendChild(container);
+            }
+            var t = document.createElement('div');
+            t.className = 'toast toast-error';
+            t.textContent = "Couldn't open that page. Try again.";
+            container.appendChild(t);
+            setTimeout(function() { t.remove(); }, 4000);
+          }
         });
     };
 
     function teardownOverlay() {
       if (!overlayEl) return;
+      // Blur first: a text field being edited only reports its change
+      // (which settings autosave listens for) when it loses focus.
+      if (overlayEl.contains(document.activeElement)) document.activeElement.blur();
+      if (overlayEl.classList.contains('settings-overlay') && window.SettingsWindow) {
+        window.SettingsWindow.close();
+      }
       if (overlayDestroy) {
         overlayDestroy();
         overlayDestroy = null;
@@ -1187,7 +1443,8 @@
       // reached via pushState and would otherwise wrongly fall through to
       // a full hard navigation, defeating the point of the overlay.
       if (overlayEl) {
-        window.history.back();
+        var depth = (history.state && history.state.overlay && history.state.depth) || 1;
+        window.history.go(-depth);
         return;
       }
       if (window.history.length > 1 && document.referrer && document.referrer.indexOf(window.location.origin) === 0) {
@@ -1217,6 +1474,8 @@
       slideToPage(booksUrl, 'left');
     }
 
+    // Also used by static/js/upload-queue.js to show newly uploaded books.
+    window.refreshBooksGrid = refreshBooksGrid;
     function refreshBooksGrid(booksUrl, grid) {
       grid.style.transition = 'opacity 0.15s ease';
       grid.style.opacity = '0';
@@ -1238,7 +1497,7 @@
               delete grid.dataset.nextUrl;
             }
 
-            var saved = localStorage.getItem('coverSize');
+            var saved = localStorage.getItem('bookbag.coverSize');
             if (saved) grid.style.setProperty('--cover-size', saved + 'px');
 
             grid.style.opacity = '1';
@@ -1257,47 +1516,57 @@
     }
 
     // --- Admin button ---
-    function navigateToAdmin() {
+    // Opens the settings window, optionally at a section and/or user
+    // (see settings-window.js for what those can be).
+    function navigateToAdmin(section, user) {
       window.Popovers.closeAll();
       var btn = document.querySelector('[data-admin-url]');
       if (!btn) return;
-      var adminUrl = btn.dataset.adminUrl;
-      var onAdminPage = window.location.pathname === new URL(adminUrl, window.location.origin).pathname;
-
-      if (onAdminPage) {
-        var wrapper = document.querySelector('.admin-page-wrapper');
-        if (wrapper && wrapper.scrollTop > 5) {
-          wrapper.scrollTo({ top: 0, behavior: 'smooth' });
-          return;
-        }
-        refreshPageContent(adminUrl, '.admin-page-wrapper');
-        return;
-      }
-
-      window.openOverlayPage(adminUrl);
+      if (overlayEl && overlayEl.classList.contains('settings-overlay')) return;
+      var params = new URLSearchParams();
+      if (typeof section === 'string' && section) params.set('section', section);
+      if (typeof user === 'string' && user) params.set('user', user);
+      var q = params.toString();
+      window.openOverlayPage(btn.dataset.adminUrl + (q ? '?' + q : ''));
     }
 
-    // --- Profile button ---
-    function navigateToProfile() {
-      window.Popovers.closeAll();
-      var btn = document.querySelector('[data-profile-url]');
-      if (!btn) return;
-      var profileUrl = btn.dataset.profileUrl;
-      var onProfilePage = window.location.pathname === new URL(profileUrl, window.location.origin).pathname;
+    // A direct visit to /settings (or a user's settings page) redirects
+    // here with ?settings=<section>[&user=<id>]; open the window there.
+    (function() {
+      var params = new URLSearchParams(window.location.search);
+      if (!params.has('settings')) return;
+      var section = params.get('settings');
+      var user = params.get('user');
+      params.delete('settings');
+      params.delete('user');
+      var q = params.toString();
+      history.replaceState(history.state, '', window.location.pathname + (q ? '?' + q : '') + window.location.hash);
+      navigateToAdmin(section, user);
+    })();
 
-      if (onProfilePage) {
-        var wrapper = document.getElementById('user-edit-form');
-        var scrollable = wrapper && (wrapper.closest('.admin-page-wrapper') || document.querySelector('.main-content-wrapper'));
-        if (scrollable && scrollable.scrollTop > 5) {
-          scrollable.scrollTo({ top: 0, behavior: 'smooth' });
-          return;
-        }
-        refreshPageContent(profileUrl, '.admin-page-wrapper', '.main-content-wrapper');
+    // Escape closes the settings window, or first steps back a level
+    // (user details → users; on phones, a section → the section list).
+    // Left alone while one of its own menus or dialogs is open.
+    document.addEventListener('keydown', function(e) {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      if (!overlayEl || !overlayEl.classList.contains('settings-overlay')) return;
+      var openMenu = overlayEl.querySelector('details[open]');
+      if (openMenu) {
+        openMenu.removeAttribute('open');
+        e.preventDefault();
         return;
       }
+      var dialogOpen = Array.prototype.some.call(
+        overlayEl.querySelectorAll('#email-disable-overlay, #gdrive-overlay'),
+        function(d) { return d.style.display && d.style.display !== 'none'; });
+      if (dialogOpen) return;
+      e.preventDefault();
+      if (window.SettingsWindow && window.SettingsWindow.handleEscape()) return;
+      window.closeCurrentPage();
+    });
 
-      window.openOverlayPage(profileUrl);
-    }
+    // (Profile editing happens inside the profile popover — see
+    // static/js/profile-popover.js.)
 
     // Fade-refresh any page's content area
     function refreshPageContent(url, selector, fallbackSelector) {
@@ -1338,7 +1607,13 @@
         teardownOverlay();
         return;
       }
-      if (overlayEl) return;
+      if (overlayEl) {
+        // Back/forward between the settings window's own levels.
+        if (overlayEl.classList.contains('settings-overlay') && window.SettingsWindow) {
+          window.SettingsWindow.applyState(e.state);
+        }
+        return;
+      }
       // Forward/back landing back on a now-stale overlay history entry
       // (overlay already closed some other way) has nothing live to
       // restore — fall back to a reload, same as the existing ajaxNav case.
@@ -1351,6 +1626,9 @@
     {% if not g.get('setup_mode') and page not in ('login', 'register') and (current_user.is_authenticated or g.allow_anonymous) %}
     <script src="{{ url_for('static', filename='js/audio-player.js') }}"></script>
     <script src="{{ url_for('static', filename='js/book-popover.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/profile-popover.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/upload-queue.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/settings-window.js') }}"></script>
     {% endif %}
 
     <div id="page-scripts">{% block js %}{% endblock %}</div>

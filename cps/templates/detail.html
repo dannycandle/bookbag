@@ -13,12 +13,6 @@
 
   <div class="bp-top">
     <div class="bp-header">
-      <div class="bp-cover">
-        <img src="{{ url_for('web.get_cover', book_id=entry.id, resolution='md', c=entry|last_modified) }}" alt="" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
-        <div class="book-cover-fallback" style="display:none;">
-          <div class="book-cover-fallback-title">{{ entry.title }}</div>
-        </div>
-      </div>
       <div class="bp-heading">
         <h3 class="bp-title" id="book-popover-title">{{ entry.title }}</h3>
         <div class="bp-authors">
@@ -42,7 +36,7 @@
         </summary>
         <div class="detail-icon-popover">
           {% if current_user.role_edit() %}
-          <a href="{{ url_for('edit-book.show_edit_book', book_id=entry.id) }}" class="detail-icon-popover-item">
+          <a href="{{ url_for('edit-book.show_edit_book', book_id=entry.id) }}" class="detail-icon-popover-item bp-edit-open">
             <svg width="16" height="16" viewBox="0 0 256 256"><path d="M227.31,73.37,182.63,28.68a16,16,0,0,0-22.63,0L36.69,152A15.86,15.86,0,0,0,32,163.31V208a16,16,0,0,0,16,16H92.69A15.86,15.86,0,0,0,104,219.31L227.31,96a16,16,0,0,0,0-22.63ZM92.69,208H48V163.31l88-88L180.69,120ZM192,108.68,147.31,64l24-24L216,84.68Z"></path></svg>
             {{ _('Edit Metadata') }}
           </a>
@@ -93,6 +87,118 @@
       </details>
     </div>
 
+  </div>
+
+  <div class="bp-body" id="book-details-content">
+    {% if entry.publishers|length > 0 or has_pubdate %}
+    <span class="book-detail-shelves-label bp-published">{% if entry.publishers|length > 0 %}{{ _('Published by') }} {{ entry.publishers[0].name }}{% endif %}{% if entry.publishers|length > 0 and has_pubdate %} {{ _('on') }} {% endif %}{% if has_pubdate %}{{ entry.pubdate|formatdate }}{% endif %}</span>
+    {% endif %}
+
+    {% if entry.comments|length > 0 and entry.comments[0].text|length > 0 %}
+    <div class="bp-description-wrap">
+      <div class="book-detail-description" id="book-description">
+        {{ entry.comments[0].text|safe }}
+      </div>
+      <button type="button" class="description-read-more" id="description-toggle" style="display:none;" data-label-more="{{ _('Read more') }}" data-label-less="{{ _('Read less') }}">{{ _('Read more') }}</button>
+    </div>
+    {% endif %}
+
+    {#- Shelves, below the description. The body scrolls (and so clips),
+        so book-popover.js positions the add-to-shelf menu against the
+        popover itself when it opens (placeShelfMenu). Chip rows show one
+        line; book-popover.js adds "Show all" when they overflow. -#}
+    <div class="bp-chip-row bp-shelves">
+      <span class="book-detail-shelves-label">{{ _('Shelves') }}</span>
+      <div class="bp-chip-line">
+        <div class="bp-chips" id="book-detail-shelves">
+          {% if books_shelfs %}
+          {% for shelf in g.shelves_access %}
+            {% if shelf.id in books_shelfs %}
+            <span class="book-detail-shelf-tag">
+              <a href="{{ url_for('web.books', shelf=shelf.id) }}">{{ shelf.name }}</a>
+              <button type="button" class="book-detail-shelf-remove" data-href="{{ url_for('shelf.remove_from_shelf', book_id=entry.id, shelf_id=shelf.id) }}" data-shelf-name="{{ shelf.name }}" aria-label="{{ _('Remove from shelf') }}">
+                <svg width="14" height="14" fill="currentColor" viewBox="0 0 256 256"><path d="M168.49,104.49,145,128l23.52,23.51a12,12,0,0,1-17,17L128,145l-23.51,23.52a12,12,0,0,1-17-17L111,128,87.51,104.49a12,12,0,0,1,17-17L128,111l23.51-23.52a12,12,0,0,1,17,17ZM236,128A108,108,0,1,1,128,20,108.12,108.12,0,0,1,236,128Zm-24,0a84,84,0,1,0-84,84A84.09,84.09,0,0,0,212,128Z"></path></svg>
+              </button>
+            </span>
+            {% endif %}
+          {% endfor %}
+          {% endif %}
+          <span class="bp-chips-empty">{{ _('Not on any shelf') }}</span>
+        </div>
+      {% if current_user.is_authenticated %}
+        <details class="shelf-add-dropdown" id="shelf-actions">
+          <summary class="shelf-add-btn" aria-label="{{ _('Add to shelf') }}">
+            <svg width="18" height="18" fill="currentColor" viewBox="0 0 256 256"><path d="M128,20A108,108,0,1,0,236,128,108.12,108.12,0,0,0,128,20Zm0,192a84,84,0,1,1,84-84A84.09,84.09,0,0,1,128,212Zm52-84a12,12,0,0,1-12,12H140v28a12,12,0,0,1-24,0V140H88a12,12,0,0,1,0-24h28V88a12,12,0,0,1,24,0v28h28A12,12,0,0,1,180,128Z"></path></svg>
+          </summary>
+          <div class="detail-action-popover" id="add-to-shelves">
+            <div id="shelf-list-view">
+              {% for shelf in g.shelves_access %}
+                {% if not shelf.id in books_shelfs and (not shelf.is_public or current_user.role_edit_shelfs()) %}
+                <a data-href="{{ url_for('shelf.add_to_shelf', book_id=entry.id, shelf_id=shelf.id) }}"
+                  data-shelf-id="{{ shelf.id }}"
+                  data-shelf-action="add"
+                  class="detail-action-popover-item">{{ shelf.name }}{% if shelf.is_public == 1 %} {{ _('(Public)') }}{% endif %}</a>
+                {% endif %}
+              {% endfor %}
+              <a class="detail-action-popover-item" id="show-create-shelf">
+                <svg width="14" height="14" viewBox="0 0 256 256"><path d="M224,128a8,8,0,0,1-8,8H136v80a8,8,0,0,1-16,0V136H40a8,8,0,0,1,0-16h80V40a8,8,0,0,1,16,0v80h80A8,8,0,0,1,224,128Z"></path></svg>
+                {{ _('New shelf') }}
+              </a>
+            </div>
+            <div id="create-shelf-form" class="create-shelf-form" style="display:none;">
+              <span class="create-shelf-header">{{ _('Create Shelf') }}</span>
+              <input type="text" id="new-shelf-name" placeholder="{{ _('Shelf name') }}" class="create-shelf-input" autocomplete="off">
+              <span class="create-shelf-error" id="create-shelf-error"></span>
+              <label class="create-shelf-public"><input type="checkbox" id="new-shelf-public"> {{ _('Visible to all users') }}</label>
+              {% if config.config_kobo_sync %}
+              <label class="create-shelf-public"><input type="checkbox" id="new-shelf-kobo"> {{ _('Sync with Kobo') }}</label>
+              {% endif %}
+              <button type="button" id="create-shelf-submit" class="create-shelf-submit">{{ _('Save') }}</button>
+            </div>
+          </div>
+        </details>
+        {% endif %}
+        <button type="button" class="bp-show-all" hidden data-label-more="{{ _('Show all') }}" data-label-less="{{ _('Show less') }}">{{ _('Show all') }}</button>
+      </div>
+    </div>
+
+    {% if cc|length > 0 %}
+    <div class="bp-custom-cols">
+      {% for c in cc %}
+        {% if entry['custom_column_' ~ c.id]|length > 0 %}
+        <div class="book-detail-custom-col">
+          <span class="book-detail-custom-col-label">{{ c.name }}:</span>
+          {% for column in entry['custom_column_' ~ c.id] %}
+            {% if c.datatype == 'rating' %}{{ (column.value / 2)|formatfloat }}
+            {% elif c.datatype == 'bool' %}{% if column.value %}{{ _('Yes') }}{% else %}{{ _('No') }}{% endif %}
+            {% elif c.datatype == 'float' %}{{ column.value|formatfloat(2) }}
+            {% elif c.datatype == 'datetime' %}{{ column.value|formatdate }}
+            {% elif c.datatype == 'comments' %}{{ column.value|safe }}
+            {% elif c.datatype == 'series' %}{{ '%s [%s]' % (column.value, column.extra|formatfloat(2)) }}
+            {% elif c.datatype == 'text' %}{{ column.value.strip() }}{% if not loop.last %}, {% endif %}
+            {% else %}{{ column.value }}{% endif %}
+          {% endfor %}
+        </div>
+        {% endif %}
+      {% endfor %}
+    </div>
+    {% endif %}
+
+    {% if entry.tags|length > 0 %}
+    <div class="bp-chip-row">
+      <span class="book-detail-shelves-label">{{ _('Tags') }}</span>
+      <div class="bp-chip-line">
+        <div class="bp-chips">
+          {% for tag in entry.tags %}
+          <a href="{{ url_for('web.books', tags=tag.id) }}" class="book-detail-shelf-tag">{{ tag.name }}</a>
+          {% endfor %}
+        </div>
+        <button type="button" class="bp-show-all" hidden data-label-more="{{ _('Show all') }}" data-label-less="{{ _('Show less') }}">{{ _('Show all') }}</button>
+      </div>
+    </div>
+    {% endif %}
+  </div>
+
     {#- Primary actions: Read (ebook formats) and Listen/Continue (audio
         formats), each a split button whose dropdown lists the other
         formats. Audio buttons are wired up by book-popover.js, which hands
@@ -101,7 +207,7 @@
     {% set can_listen = entry.audio_list and current_user.role_viewer() %}
     {% set can_send = current_user.role_download() and current_user.kindle_mail and entry.email_share_list %}
     {% if can_read or can_listen or can_send %}
-    <div class="bp-actions book-detail-actions">
+    <div class="bp-footer bp-actions book-detail-actions">
       {% if can_listen %}
       {% set primary_audio = entry.audio_list[0] %}
       <div class="split-btn">
@@ -172,101 +278,5 @@
     </div>
     {% endif %}
 
-    {#- Shelves sit in the non-scrolling top section so the add-to-shelf
-        dropdown can open over the scrolling body without being clipped. -#}
-    <div class="book-detail-shelves bp-shelves" id="book-detail-shelves">
-      <span class="book-detail-shelves-label">{{ _('Shelves') }}</span>
-      {% if books_shelfs %}
-      {% for shelf in g.shelves_access %}
-        {% if shelf.id in books_shelfs %}
-        <span class="book-detail-shelf-tag">
-          <a href="{{ url_for('web.books', shelf=shelf.id) }}">{{ shelf.name }}</a>
-          <button type="button" class="book-detail-shelf-remove" data-href="{{ url_for('shelf.remove_from_shelf', book_id=entry.id, shelf_id=shelf.id) }}" data-shelf-name="{{ shelf.name }}" aria-label="{{ _('Remove from shelf') }}">
-            <svg width="14" height="14" fill="currentColor" viewBox="0 0 256 256"><path d="M168.49,104.49,145,128l23.52,23.51a12,12,0,0,1-17,17L128,145l-23.51,23.52a12,12,0,0,1-17-17L111,128,87.51,104.49a12,12,0,0,1,17-17L128,111l23.51-23.52a12,12,0,0,1,17,17ZM236,128A108,108,0,1,1,128,20,108.12,108.12,0,0,1,236,128Zm-24,0a84,84,0,1,0-84,84A84.09,84.09,0,0,0,212,128Z"></path></svg>
-          </button>
-        </span>
-        {% endif %}
-      {% endfor %}
-      {% endif %}
-      {% if current_user.is_authenticated %}
-      <details class="shelf-add-dropdown" id="shelf-actions">
-        <summary class="shelf-add-btn" aria-label="{{ _('Add to shelf') }}">
-          <svg width="18" height="18" fill="currentColor" viewBox="0 0 256 256"><path d="M128,20A108,108,0,1,0,236,128,108.12,108.12,0,0,0,128,20Zm0,192a84,84,0,1,1,84-84A84.09,84.09,0,0,1,128,212Zm52-84a12,12,0,0,1-12,12H140v28a12,12,0,0,1-24,0V140H88a12,12,0,0,1,0-24h28V88a12,12,0,0,1,24,0v28h28A12,12,0,0,1,180,128Z"></path></svg>
-        </summary>
-        <div class="detail-action-popover" id="add-to-shelves">
-          <div id="shelf-list-view">
-            {% for shelf in g.shelves_access %}
-              {% if not shelf.id in books_shelfs and (not shelf.is_public or current_user.role_edit_shelfs()) %}
-              <a data-href="{{ url_for('shelf.add_to_shelf', book_id=entry.id, shelf_id=shelf.id) }}"
-                data-shelf-id="{{ shelf.id }}"
-                data-shelf-action="add"
-                class="detail-action-popover-item">{{ shelf.name }}{% if shelf.is_public == 1 %} {{ _('(Public)') }}{% endif %}</a>
-              {% endif %}
-            {% endfor %}
-            <a class="detail-action-popover-item" id="show-create-shelf">
-              <svg width="14" height="14" viewBox="0 0 256 256"><path d="M224,128a8,8,0,0,1-8,8H136v80a8,8,0,0,1-16,0V136H40a8,8,0,0,1,0-16h80V40a8,8,0,0,1,16,0v80h80A8,8,0,0,1,224,128Z"></path></svg>
-              {{ _('New shelf') }}
-            </a>
-          </div>
-          <div id="create-shelf-form" class="create-shelf-form" style="display:none;">
-            <span class="create-shelf-header">{{ _('Create Shelf') }}</span>
-            <input type="text" id="new-shelf-name" placeholder="{{ _('Shelf name') }}" class="create-shelf-input" autocomplete="off">
-            <span class="create-shelf-error" id="create-shelf-error"></span>
-            <label class="create-shelf-public"><input type="checkbox" id="new-shelf-public"> {{ _('Visible to all users') }}</label>
-            {% if config.config_kobo_sync %}
-            <label class="create-shelf-public"><input type="checkbox" id="new-shelf-kobo"> {{ _('Sync with Kobo') }}</label>
-            {% endif %}
-            <button type="button" id="create-shelf-submit" class="create-shelf-submit">{{ _('Save') }}</button>
-          </div>
-        </div>
-      </details>
-      {% endif %}
-    </div>
-  </div>
-
-  <div class="bp-body" id="book-details-content">
-    {% if entry.publishers|length > 0 or has_pubdate %}
-    <span class="book-detail-shelves-label bp-published">{% if entry.publishers|length > 0 %}{{ _('Published by') }} {{ entry.publishers[0].name }}{% endif %}{% if entry.publishers|length > 0 and has_pubdate %} {{ _('on') }} {% endif %}{% if has_pubdate %}{{ entry.pubdate|formatdate }}{% endif %}</span>
-    {% endif %}
-
-    {% if entry.comments|length > 0 and entry.comments[0].text|length > 0 %}
-    <div class="bp-description-wrap">
-      <div class="book-detail-description" id="book-description">
-        {{ entry.comments[0].text|safe }}
-      </div>
-      <button type="button" class="description-read-more" id="description-toggle" style="display:none;" data-label-more="{{ _('Read more') }}" data-label-less="{{ _('Read less') }}">{{ _('Read more') }}</button>
-    </div>
-    {% endif %}
-
-    {% if cc|length > 0 %}
-    <div class="bp-custom-cols">
-      {% for c in cc %}
-        {% if entry['custom_column_' ~ c.id]|length > 0 %}
-        <div class="book-detail-custom-col">
-          <span class="book-detail-custom-col-label">{{ c.name }}:</span>
-          {% for column in entry['custom_column_' ~ c.id] %}
-            {% if c.datatype == 'rating' %}{{ (column.value / 2)|formatfloat }}
-            {% elif c.datatype == 'bool' %}{% if column.value %}{{ _('Yes') }}{% else %}{{ _('No') }}{% endif %}
-            {% elif c.datatype == 'float' %}{{ column.value|formatfloat(2) }}
-            {% elif c.datatype == 'datetime' %}{{ column.value|formatdate }}
-            {% elif c.datatype == 'comments' %}{{ column.value|safe }}
-            {% elif c.datatype == 'series' %}{{ '%s [%s]' % (column.value, column.extra|formatfloat(2)) }}
-            {% elif c.datatype == 'text' %}{{ column.value.strip() }}{% if not loop.last %}, {% endif %}
-            {% else %}{{ column.value }}{% endif %}
-          {% endfor %}
-        </div>
-        {% endif %}
-      {% endfor %}
-    </div>
-    {% endif %}
-
-    {% if entry.tags|length > 0 %}
-    <div class="book-detail-shelves">
-      <span class="book-detail-shelves-label">{{ _('Tags') }}</span>
-      {% for tag in entry.tags %}
-      <a href="{{ url_for('web.books', tags=tag.id) }}" class="book-detail-shelf-tag">{{ tag.name }}</a>
-      {% endfor %}
-    </div>
-    {% endif %}
-  </div>
+{% if current_user.role_edit() %}{% include "detail_edit.html" %}{% endif %}
 </div>

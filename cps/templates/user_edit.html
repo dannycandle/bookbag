@@ -228,9 +228,9 @@
 
                 <!-- Actions -->
                 <div class="admin-actions-row">
-                    <button type="button" class="btn btn-primary" onclick="saveUserForm()">{{_('Save')}}</button>
+                    <button type="button" class="btn btn-primary user-save-btn" onclick="saveUserForm()">{{_('Save')}}</button>
                     {% if current_user and current_user.role_admin() and not profile and not new_user and not content.role_anonymous() %}
-                    <button type="button" class="btn btn-danger" id="btn-delete-user">{{_('Delete User')}}</button>
+                    <button type="button" class="btn btn-danger" id="btn-delete-user" data-delete-url="{{ url_for('admin.delete_user') }}" data-user-id="{{ content.id }}" data-confirm="{{_('Do you really want to delete this user?')}}">{{_('Delete User')}}</button>
                     <script>
                         document.getElementById("btn-delete-user").addEventListener("click", function() {
                             if (!confirm("{{_('Do you really want to delete this user?')}}")) return;

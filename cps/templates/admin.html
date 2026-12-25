@@ -1118,14 +1118,31 @@
             }
         }
 
+        // Every debounced save registers itself here so closing the
+        // settings window can flush a pending save immediately. Without
+        // that, a save still waiting out its delay would fire after the
+        // window's DOM is gone, find none of the fields, and post an
+        // empty config.
+        var _debouncedSaves = [];
         function debounce(fn, delay) {
             var timer = null;
-            return function() {
+            function run() { timer = null; fn(); }
+            var debounced = function() {
                 clearTimeout(timer);
                 setSaveStatus('pending');
-                timer = setTimeout(fn, delay);
+                timer = setTimeout(run, delay);
             };
+            debounced.flush = function() {
+                if (timer) { clearTimeout(timer); run(); }
+            };
+            _debouncedSaves.push(debounced);
+            return debounced;
         }
+        // Picked up by openOverlayPage as this page's teardown; it runs
+        // before the overlay's DOM is removed.
+        window.__overlayPageDestroy = function() {
+            _debouncedSaves.forEach(function(d) { d.flush(); });
+        };
 
         function saveRoles() {
             var formData = new FormData();

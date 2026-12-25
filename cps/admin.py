@@ -205,6 +205,12 @@ def update_thumbnails():
 @user_login_required
 @admin_required
 def admin():
+    # Settings is a window over the app, opened by openOverlayPage (which
+    # sends X-Overlay-Request). Any other load of /settings (typed URL,
+    # refresh, a redirect after a form post) goes to the books page, which
+    # opens the window at the same section.
+    if request.headers.get('X-Overlay-Request') != '1':
+        return redirect(url_for('web.books', settings=request.args.get('section') or 'users'))
     version = updater_thread.get_current_version_info()
     if version is False:
         commit = _('Unknown')
@@ -694,6 +700,9 @@ def simulatedbchange():
 @user_login_required
 @admin_required
 def new_user():
+    # Edited inside the settings window; see admin() for the redirect.
+    if request.method == "GET" and request.headers.get('X-Overlay-Request') != '1':
+        return redirect(url_for('web.books', settings='users', user='new'))
     content = ub.User()
     languages = calibre_db.speaking_language()
     translations = get_available_locale()
@@ -782,6 +791,9 @@ def update_mailsettings():
 @user_login_required
 @admin_required
 def edit_user(user_id):
+    # Edited inside the settings window; see admin() for the redirect.
+    if request.method == "GET" and request.headers.get('X-Overlay-Request') != '1':
+        return redirect(url_for('web.books', settings='users', user=user_id))
     content = ub.session.query(ub.User).filter(ub.User.id == int(user_id)).first()  # type: ub.User
     if not content or (not config.config_anonbrowse and content.name == "Guest"):
         flash(_("User not found"), category="error")

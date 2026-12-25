@@ -1,0 +1,152 @@
+{#- Inline metadata editor for the book popover (included by detail.html,
+    shown when "Edit Metadata" is picked). Field names match book_edit.html
+    so it posts to the same edit-book.edit_book endpoint, which answers
+    fetch requests with JSON (see editbooks.edit_book). The full editor
+    page is still linked for formats/conversion/metadata search. -#}
+{%- set edit_pubdate = entry.pubdate|formatdateinput if entry.pubdate else '' -%}
+{%- set current_rating = (entry.ratings[0].rating / 2)|int if entry.ratings else 0 -%}
+<form class="bp-edit" action="{{ url_for('edit-book.edit_book', book_id=entry.id) }}" method="post" enctype="multipart/form-data" novalidate>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="detail_view" value="1">
+
+  <div class="bp-edit-header">
+    <h3 class="bp-edit-heading">{{ _('Edit details') }}</h3>
+  </div>
+
+  <div class="bp-edit-body">
+    <div class="bp-edit-messages" role="alert"></div>
+
+      {% if current_user.role_upload() and g.allow_upload %}
+      <div class="bp-edit-group">
+      <span class="bp-edit-label">{{ _('Cover') }}</span>
+      <div class="bp-edit-cover-actions">
+        <label class="btn-secondary bp-btn-outline bp-edit-cover-upload">
+          <svg width="16" height="16" viewBox="0 0 256 256"><path d="M224,144v64a8,8,0,0,1-8,8H40a8,8,0,0,1-8-8V144a8,8,0,0,1,16,0v56H208V144a8,8,0,0,1,16,0ZM93.66,77.66,120,51.31V144a8,8,0,0,0,16,0V51.31l26.34,26.35a8,8,0,0,0,11.32-11.32l-40-40a8,8,0,0,0-11.32,0l-40,40A8,8,0,0,0,93.66,77.66Z"></path></svg>
+          {{ _('Upload Cover') }}
+          <input type="file" name="btn-upload-cover" accept=".jpg, .jpeg, .png, .webp" hidden>
+        </label>
+        <span class="bp-edit-cover-name"></span>
+        <input type="url" class="bp-edit-field" name="cover_url" placeholder="{{ _('or paste a cover image URL') }}" autocomplete="off">
+      </div>
+      </div>
+      {% endif %}
+
+    <label class="bp-edit-group">
+      <span class="bp-edit-label">{{ _('Title') }}</span>
+      <input type="text" class="bp-edit-field" name="title" value="{{ entry.title }}" required>
+    </label>
+
+    <label class="bp-edit-group">
+      <span class="bp-edit-label">{{ _('Author') }}</span>
+      <input type="text" class="bp-edit-field" name="authors" value="{{ entry.ordered_authors | map(attribute='name') | map('replace', '|', ',') | join(' & ') }}" autocomplete="off">
+      <span class="bp-edit-hint">{{ _('Separate multiple authors with &') }}</span>
+    </label>
+
+    <div class="bp-edit-inline">
+      <label class="bp-edit-group bp-edit-grow">
+        <span class="bp-edit-label">{{ _('Series') }}</span>
+        <input type="text" class="bp-edit-field" name="series" value="{% if entry.series %}{{ entry.series[0].name }}{% endif %}" autocomplete="off">
+      </label>
+      <label class="bp-edit-group bp-edit-narrow">
+        <span class="bp-edit-label">{{ _('Book #') }}</span>
+        <input type="number" step="any" min="0" class="bp-edit-field" name="series_index" value="{{ entry.series_index|formatfloat(2) }}">
+      </label>
+    </div>
+
+    <div class="bp-edit-group">
+      <span class="bp-edit-label">{{ _('Rating') }}</span>
+      <input type="hidden" name="rating" value="{% if current_rating %}{{ current_rating }}{% endif %}">
+      <div class="bp-edit-stars" role="radiogroup" aria-label="{{ _('Rating') }}">
+        {% for i in range(1, 6) %}
+        <button type="button" class="bp-edit-star{% if i <= current_rating %} filled{% endif %}" data-value="{{ i }}" role="radio" aria-checked="{{ 'true' if i == current_rating else 'false' }}" aria-label="{{ i }} / 5">★</button>
+        {% endfor %}
+      </div>
+    </div>
+
+    <label class="bp-edit-group">
+      <span class="bp-edit-label">{{ _('Tags') }}</span>
+      <input type="text" class="bp-edit-field" name="tags" value="{% for tag in entry.tags %}{{ tag.name.strip() }}{% if not loop.last %}, {% endif %}{% endfor %}" autocomplete="off">
+      <span class="bp-edit-hint">{{ _('Separate tags with commas') }}</span>
+    </label>
+
+    <div class="bp-edit-inline">
+      <label class="bp-edit-group bp-edit-grow">
+        <span class="bp-edit-label">{{ _('Publisher') }}</span>
+        <input type="text" class="bp-edit-field" name="publisher" value="{% if entry.publishers|length > 0 %}{{ entry.publishers[0].name }}{% endif %}" autocomplete="off">
+      </label>
+      <label class="bp-edit-group">
+        <span class="bp-edit-label">{{ _('Published Date') }}</span>
+        <input type="date" class="bp-edit-field" name="pubdate" value="{{ edit_pubdate }}">
+      </label>
+    </div>
+
+    <label class="bp-edit-group">
+      <span class="bp-edit-label">{{ _('Language') }}</span>
+      <input type="text" class="bp-edit-field" name="languages" value="{% for language in entry.languages %}{{ language.language_name.strip() }}{% if not loop.last %}, {% endif %}{% endfor %}" autocomplete="off">
+    </label>
+
+    <div class="bp-edit-group">
+      <span class="bp-edit-label">{{ _('Description') }}</span>
+      {#- Rich text stays rich: edited in place, copied into the hidden
+          field on save only if it was actually changed (so an untouched
+          description round-trips byte for byte). -#}
+      <input type="hidden" name="comments" value="{% if entry.comments %}{{ entry.comments[0].text }}{% endif %}">
+      <div class="bp-edit-field bp-edit-rich" contenteditable="true" role="textbox" aria-multiline="true">{% if entry.comments %}{{ entry.comments[0].text|safe }}{% endif %}</div>
+    </div>
+
+    <div class="bp-edit-group">
+      <span class="bp-edit-label">{{ _('Identifiers') }}</span>
+      <div class="bp-edit-identifiers">
+        {% for identifier in entry.identifiers %}
+        <div class="bp-edit-identifier">
+          <input type="text" class="bp-edit-field bp-edit-id-type" value="{{ identifier.type }}" placeholder="{{ _('Identifier Type') }}" name="identifier-type-{{ identifier.type }}">
+          <input type="text" class="bp-edit-field bp-edit-id-val" value="{{ identifier.val }}" placeholder="{{ _('Identifier Value') }}" name="identifier-val-{{ identifier.type }}">
+          <button type="button" class="bp-edit-remove" aria-label="{{ _('Remove') }}">&times;</button>
+        </div>
+        {% endfor %}
+      </div>
+      <button type="button" class="bp-edit-link bp-edit-add-identifier" data-placeholder-type="{{ _('Identifier Type') }}" data-placeholder-val="{{ _('Identifier Value') }}" data-label-remove="{{ _('Remove') }}">+ {{ _('Add Identifier') }}</button>
+    </div>
+
+    {% for c in cc %}
+    {%- set ccv = entry['custom_column_' ~ c.id] -%}
+    {%- set ccname = 'custom_column_' ~ c.id -%}
+    <label class="bp-edit-group">
+      <span class="bp-edit-label">{{ c.name }}</span>
+      {% if c.datatype == 'bool' %}
+      <select name="{{ ccname }}" class="bp-edit-field">
+        <option value="None" {% if ccv|length == 0 %}selected{% endif %}></option>
+        <option value="True" {% if ccv|length > 0 and ccv[0].value == true %}selected{% endif %}>{{ _('Yes') }}</option>
+        <option value="False" {% if ccv|length > 0 and ccv[0].value == false %}selected{% endif %}>{{ _('No') }}</option>
+      </select>
+      {% elif c.datatype == 'int' or c.datatype == 'float' %}
+      <input type="number" step="{% if c.datatype == 'float' %}0.01{% else %}1{% endif %}" class="bp-edit-field" name="{{ ccname }}" value="{% if ccv|length > 0 %}{{ ccv[0].value }}{% endif %}">
+      {% elif c.datatype == 'text' %}
+      <input type="text" class="bp-edit-field" name="{{ ccname }}" value="{% for column in ccv %}{{ column.value.strip() }}{% if not loop.last %}, {% endif %}{% endfor %}">
+      {% elif c.datatype == 'series' %}
+      <input type="text" class="bp-edit-field" name="{{ ccname }}" value="{% for column in ccv %} {{ '%s [%s]' % (ccv[0].value, ccv[0].extra|formatfloat(2)) }}{% if not loop.last %}, {% endif %}{% endfor %}">
+      {% elif c.datatype == 'datetime' %}
+      <input type="date" class="bp-edit-field" name="{{ ccname }}" value="{% if ccv|length > 0 and ccv[0].value %}{{ ccv[0].value|formatdateinput }}{% endif %}">
+      {% elif c.datatype == 'comments' %}
+      <textarea class="bp-edit-field" name="{{ ccname }}" rows="4">{% if ccv|length > 0 %}{{ ccv[0].value }}{% endif %}</textarea>
+      {% elif c.datatype == 'enumeration' %}
+      <select class="bp-edit-field" name="{{ ccname }}">
+        <option></option>
+        {% for opt in c.get_display_dict().enum_values %}
+        <option {% if ccv|length > 0 and ccv[0].value == opt %}selected="selected"{% endif %}>{{ opt }}</option>
+        {% endfor %}
+      </select>
+      {% elif c.datatype == 'rating' %}
+      <input type="number" min="1" max="5" step="0.5" class="bp-edit-field" name="{{ ccname }}" value="{% if ccv|length > 0 %}{{ '%.1f' % (ccv[0].value / 2) }}{% endif %}">
+      {% endif %}
+    </label>
+    {% endfor %}
+
+    <a class="bp-edit-link bp-edit-full" href="{{ url_for('edit-book.show_edit_book', book_id=entry.id) }}">{{ _('Formats, conversion & metadata search…') }}</a>
+  </div>
+
+  <div class="bp-footer bp-edit-footer">
+    <button type="button" class="btn-secondary bp-btn-outline bp-edit-cancel">{{ _('Cancel') }}</button>
+    <button type="submit" class="btn-primary bp-edit-save" data-label-saving="{{ _('Saving…') }}">{{ _('Save') }}</button>
+  </div>
+</form>

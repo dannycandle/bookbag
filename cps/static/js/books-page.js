@@ -18,7 +18,7 @@ window.initBooksPage = function() {
     var sortDropdown = document.querySelector('.sort-dropdown');
     var sortPopover = document.querySelector('.sort-popover');
     var filtersToggleBtn = document.getElementById('mobile-filters-toggle');
-    var viewToggle = document.getElementById('books-view-toggle');
+    var viewSwitch = document.getElementById('books-view-switch');
     if (!grid || !wrapper || !spinner) return;
 
     var loading = false;
@@ -44,10 +44,11 @@ window.initBooksPage = function() {
 
     function applyView(view) {
       grid.classList.toggle('view-list', view === 'list');
-      if (viewToggle) {
-        viewToggle.querySelectorAll('.view-toggle-btn').forEach(function(btn) {
-          btn.setAttribute('aria-pressed', btn.dataset.view === view ? 'true' : 'false');
-        });
+      if (viewSwitch) {
+        // The switch names (and shows the icon of) the view it goes to.
+        var target = view === 'list' ? viewSwitch.dataset.labelGrid : viewSwitch.dataset.labelList;
+        viewSwitch.setAttribute('aria-label', target);
+        viewSwitch.title = target;
       }
       localStorage.setItem(VIEW_KEY, view);
 
@@ -64,11 +65,9 @@ window.initBooksPage = function() {
     }
     applyView(viewFromUrl() || localStorage.getItem(VIEW_KEY) || 'grid');
 
-    if (viewToggle) {
-      viewToggle.addEventListener('click', function(e) {
-        var btn = e.target.closest('.view-toggle-btn');
-        if (!btn) return;
-        applyView(btn.dataset.view);
+    if (viewSwitch) {
+      viewSwitch.addEventListener('click', function() {
+        applyView(grid.classList.contains('view-list') ? 'grid' : 'list');
       });
     }
 
@@ -129,6 +128,19 @@ window.initBooksPage = function() {
       }
     });
 
+    // Action bar: clear buttons with theme-contrast ink while the grid is
+    // scrolled to the very top (they sit straight on the theme color
+    // there), back to the frosted pills once covers pass under them.
+    var contentArea = wrapper.closest('.main-content-area');
+    var actionBar = contentArea && contentArea.querySelector(':scope > .action-bar');
+    if (actionBar) {
+      var syncActionBarTop = function() {
+        actionBar.classList.toggle('at-top', wrapper.scrollTop <= 2);
+      };
+      wrapper.addEventListener('scroll', syncActionBarTop, { passive: true });
+      syncActionBarTop();
+    }
+
     // Pre-check filter checkboxes from URL params
     if (filterContainer) {
       var urlParams = new URLSearchParams(window.location.search);
@@ -145,6 +157,8 @@ window.initBooksPage = function() {
       var hasChecked = filterContainer.querySelector('input[type="checkbox"]:checked');
       if (clearBtn) clearBtn.style.display = hasChecked ? '' : 'none';
       updateFiltersIndicator(hasChecked);
+      // Applied filters first (layout.html reorderFilters).
+      if (window.reorderFilters) window.reorderFilters(filterContainer);
     }
 
     // --- Filter Logic ---
@@ -210,7 +224,7 @@ window.initBooksPage = function() {
               delete grid.dataset.nextUrl;
             }
 
-            var saved = localStorage.getItem('coverSize');
+            var saved = localStorage.getItem('bookbag.coverSize');
             if (saved) grid.style.setProperty('--cover-size', saved + 'px');
 
             // The header row (like every book row) was just replaced by
@@ -278,29 +292,74 @@ window.initBooksPage = function() {
       });
     }
 
-    // --- Mobile: search collapses to an icon, expands to a full bar on tap ---
+    // --- Search collapses to an icon, expands on click / focus / "/" ---
+    // Desktop: grows into a pill in place, and only collapses again when
+    // it's empty (so an active search never hides its own text); the ×
+    // clears it and collapses. Mobile: expands into a bar over the whole
+    // action bar and collapses on blur either way (a dot on the icon then
+    // shows a search is still applied).
     var searchForm = document.querySelector('.search-form');
     if (searchForm && searchInput) {
+      var isMobile = function() { return window.innerWidth <= 700; };
+
+      var syncQuery = function() {
+        searchForm.classList.toggle('has-query', searchInput.value.trim() !== '');
+      };
+      window.__syncSearchQuery = function() {
+        syncQuery();
+        if (!isMobile() && document.activeElement !== searchInput && !searchInput.value) {
+          searchForm.classList.remove('search-expanded');
+        }
+      };
+      syncQuery();
+      if (searchInput.value) searchForm.classList.add('search-expanded');
+      searchInput.addEventListener('input', syncQuery);
+
       function expandSearch() {
-        if (window.innerWidth > 700) return;
         if (!searchForm.classList.contains('search-expanded')) {
           searchForm.classList.add('search-expanded');
-          searchInput.focus();
         }
+        if (document.activeElement !== searchInput) searchInput.focus();
       }
 
-      searchForm.addEventListener('click', expandSearch);
+      searchForm.addEventListener('click', function(e) {
+        if (e.target.closest('.search-close-btn')) return;
+        expandSearch();
+      });
+      // Tabbing onto the (collapsed, invisible) input opens it too.
+      searchInput.addEventListener('focus', function() {
+        searchForm.classList.add('search-expanded');
+      });
 
       // Navbar "Search" button (mobile only) — same trigger, same target.
       var navSearchBtn = document.getElementById('nav-search-toggle');
       if (navSearchBtn) navSearchBtn.addEventListener('click', expandSearch);
 
       searchInput.addEventListener('blur', function() {
-        if (window.innerWidth > 700) return;
-        searchForm.classList.remove('search-expanded');
+        if (isMobile() || !searchInput.value) searchForm.classList.remove('search-expanded');
       });
 
-      // #search-close-btn is intentionally inert — closing happens via blur
+      // Desktop ×: clear the search (re-running the grid without it) and
+      // collapse. Mobile keeps it inert — see below.
+      var closeBtn = searchForm.querySelector('.search-close-btn');
+      if (closeBtn) {
+        closeBtn.addEventListener('mousedown', function(e) {
+          // Keep focus in the input until the click decides what to do.
+          if (!isMobile()) e.preventDefault();
+        });
+        closeBtn.addEventListener('click', function(e) {
+          if (isMobile()) return;
+          e.stopPropagation();
+          if (searchInput.value) {
+            searchInput.value = '';
+            searchInput.dispatchEvent(new Event('input', { bubbles: true }));
+          }
+          searchInput.blur();
+          searchForm.classList.remove('search-expanded');
+        });
+      }
+
+      // On mobile #search-close-btn is intentionally inert — closing happens via blur
       // (tapping away or the magnifying glass) or Escape, handled elsewhere.
 
       // Tapping outside the expanded search bar should just close it, not
@@ -356,14 +415,33 @@ window.initBooksPage = function() {
             cb.checked = false;
           });
         }
-        if (searchInput) searchInput.value = '';
+        if (searchInput) {
+          searchInput.value = '';
+          if (window.__syncSearchQuery) window.__syncSearchQuery();
+        }
+        if (window.reorderFilters) window.reorderFilters(filterContainer);
         fetchFiltered();
       });
     }
 
     // --- Sort Handler ---
+    // The Sort pill reads "<arrow> <name>" (e.g. "↓ Last Read"). Clicking
+    // the arrow flips the direction straight away: it switches to the
+    // other option with the same short name (data-short); clicking the
+    // name opens the menu.
     if (sortDropdown && sortPopover) {
       var sortButtonLabel = sortDropdown.querySelector('.sort-button');
+
+      function oppositeOf(sort) {
+        var current = sortPopover.querySelector('.sort-option[data-sort="' + sort + '"]');
+        if (!current || !current.dataset.short) return null;
+        var match = null;
+        sortPopover.querySelectorAll('.sort-option').forEach(function(btn) {
+          if (btn !== current && btn.dataset.short === current.dataset.short) match = btn;
+        });
+        return match;
+      }
+
       updateActiveOption = function() {
         var activeShort = 'Sort';
         var activeArrow = '';
@@ -375,7 +453,28 @@ window.initBooksPage = function() {
             activeArrow = btn.dataset.dir === 'up' ? '↑' : btn.dataset.dir === 'down' ? '↓' : '';
           }
         });
-        if (sortButtonLabel) sortButtonLabel.textContent = (activeArrow ? activeArrow + ' ' : '') + activeShort;
+        if (sortButtonLabel) {
+          sortButtonLabel.textContent = '';
+          var opposite = oppositeOf(currentSort);
+          if (activeArrow) {
+            var dir = document.createElement('span');
+            dir.className = 'sort-dir';
+            dir.textContent = activeArrow;
+            if (opposite) {
+              // A span, not a <button>: buttons aren't allowed inside
+              // <summary>. Focusable and keyboard-operable by hand.
+              dir.classList.add('sort-dir-toggle');
+              dir.setAttribute('role', 'button');
+              dir.setAttribute('tabindex', '0');
+              var label = 'Reverse order: ' + opposite.textContent.trim();
+              dir.setAttribute('aria-label', label);
+              dir.title = label;
+            }
+            sortButtonLabel.appendChild(dir);
+            sortButtonLabel.appendChild(document.createTextNode(' '));
+          }
+          sortButtonLabel.appendChild(document.createTextNode(activeShort));
+        }
 
         // Table-view sortable column headers mirror the same active state —
         // reusing activeArrow (derived from the matching .sort-option's own
@@ -390,21 +489,50 @@ window.initBooksPage = function() {
       };
       updateActiveOption();
 
-      sortPopover.addEventListener('click', function(e) {
-        var btn = e.target.closest('.sort-option');
-        if (!btn) return;
-
-        var newSort = btn.dataset.sort;
-        if (newSort === currentSort) return;
-
+      function applySort(newSort) {
+        if (!newSort || newSort === currentSort) return;
         sortDropdown.removeAttribute('open');
-
         currentSort = newSort;
         sortDropdown.dataset.currentSort = newSort;
         updateActiveOption();
-
         fetchFiltered();
+      }
+
+      sortPopover.addEventListener('click', function(e) {
+        var btn = e.target.closest('.sort-option');
+        if (btn) applySort(btn.dataset.sort);
       });
+
+      function reverseSort() {
+        var opposite = oppositeOf(currentSort);
+        if (opposite) applySort(opposite.dataset.sort);
+      }
+
+      if (sortButtonLabel) {
+        // preventDefault keeps the <summary> from toggling the menu;
+        // stopPropagation keeps the popover manager's summary-click
+        // handler out of it.
+        sortButtonLabel.addEventListener('click', function(e) {
+          if (!e.target.closest('.sort-dir-toggle')) return;
+          e.preventDefault();
+          e.stopPropagation();
+          reverseSort();
+        });
+        sortButtonLabel.addEventListener('keydown', function(e) {
+          if (!e.target.closest('.sort-dir-toggle')) return;
+          if (e.key !== 'Enter' && e.key !== ' ') return;
+          e.preventDefault();
+          e.stopPropagation();
+          reverseSort();
+          // The label was rebuilt; keep focus on the new arrow.
+          var again = sortButtonLabel.querySelector('.sort-dir-toggle');
+          if (again) again.focus();
+        });
+        // Space on a focused <summary> toggles it on keyup in some browsers.
+        sortButtonLabel.addEventListener('keyup', function(e) {
+          if (e.target.closest('.sort-dir-toggle') && e.key === ' ') e.preventDefault();
+        });
+      }
     }
   })();
 
@@ -418,14 +546,51 @@ window.initBooksPage = function() {
     var grid = document.querySelector('.books-grid');
     if (!grid || !window.BookPopover) return;
 
+    // Scroll just enough that the enlarged cover (a two-by-two block of
+    // the grid, growing down from the cover or up from it — see
+    // book-popover.js zoomTarget) fits on screen, so it lines up exactly
+    // with the rows it covers.
     function scrollToCover(cover, callback) {
       var wrapper = document.querySelector('.main-content');
       if (!wrapper) { callback(); return; }
-      var rect = cover.getBoundingClientRect();
-      var wrapperRect = wrapper.getBoundingClientRect();
-      var offset = (rect.top + rect.height / 2) - (wrapperRect.top + wrapperRect.height / 2);
+      var EDGE = 8;
+      var card = cover.getBoundingClientRect();
+      var visual = cover.querySelector('img, .book-cover-fallback');
+      var rect = visual ? visual.getBoundingClientRect() : card;
+      var rowGap = parseFloat(getComputedStyle(grid).rowGap) || 0;
+      var blockH = rect.height + card.height + rowGap;
+      var wr = wrapper.getBoundingClientRect();
+      // The enlarged cover (and the popover beside it) stay below the
+      // action bar (book-popover.js topLimit), so count only the area
+      // under it as visible.
+      var bar = document.querySelector('.app-wrapper > .main-content-area > .action-bar');
+      var barRect = bar && bar.getBoundingClientRect();
+      var topLimit = barRect && barRect.height ? Math.max(EDGE, barRect.bottom) : EDGE;
+      var visTop = Math.max(wr.top, topLimit);
+      var visBottom = Math.min(wr.bottom, window.innerHeight);
+      var vh = window.innerHeight;
 
-      if (Math.abs(offset) < 20) {
+      function fitsAfter(off) {
+        var top = rect.top - off;
+        var bottom = rect.bottom - off;
+        if (top < visTop || bottom > visBottom) return false; // cover itself on screen
+        return top + blockH <= vh - EDGE || bottom - blockH >= topLimit;
+      }
+
+      var offset = 0;
+      if (!fitsAfter(0)) {
+        var down = rect.top + blockH - (vh - EDGE);   // align so it grows down
+        var up = rect.bottom - blockH - topLimit;     // align so it grows up
+        var options = [down, up].filter(fitsAfter);
+        if (options.length) {
+          offset = options.reduce(function(a, b) { return Math.abs(a) <= Math.abs(b) ? a : b; });
+        } else {
+          // Block taller than the screen: just center the cover.
+          offset = (rect.top + rect.height / 2) - (wr.top + wr.height / 2);
+        }
+      }
+
+      if (Math.abs(offset) < 1) {
         callback();
         return;
       }
@@ -470,31 +635,10 @@ window.initBooksPage = function() {
   })();
 
 
-  // Upload
-  var uploadInput = document.getElementById('upload-file-input');
-  if (uploadInput) {
-    uploadInput.addEventListener('change', function() {
-      if (this.files.length > 0) {
-        var form = document.getElementById('upload-form');
-        var formData = new FormData(form);
-        var fab = document.querySelector('.fab-button');
-        if (fab) { fab.disabled = true; fab.style.opacity = '0.5'; }
-
-        fetch(form.action, { method: 'POST', body: formData })
-          .then(function(r) { return r.json(); })
-          .then(function(data) {
-            if (data.location) {
-              window.location.href = data.location;
-            } else {
-              window.location.reload();
-            }
-          })
-          .catch(function() {
-            window.location.reload();
-          });
-      }
-    });
-  }
+  // Upload: handled by the global upload queue (static/js/upload-queue.js).
+  // This page's action bar was just (re)built — draw any uploads in
+  // progress or finished into it.
+  if (window.UploadQueue) window.UploadQueue.render();
 
 
   // Cover Size Slider
@@ -503,7 +647,11 @@ window.initBooksPage = function() {
     var grid = document.querySelector('.books-grid');
     if (!slider || !grid) return;
 
-    var saved = localStorage.getItem('coverSize');
+    // Sizes saved under the old key were picked against the old, larger
+    // range and default — drop them so everyone starts from the new default.
+    try { localStorage.removeItem('coverSize'); } catch (e) {}
+
+    var saved = localStorage.getItem('bookbag.coverSize');
     if (saved) {
       slider.value = saved;
       grid.style.setProperty('--cover-size', saved + 'px');
@@ -514,7 +662,7 @@ window.initBooksPage = function() {
     });
 
     slider.addEventListener('change', function() {
-      localStorage.setItem('coverSize', this.value);
+      localStorage.setItem('bookbag.coverSize', this.value);
     });
   })();
 
@@ -530,6 +678,31 @@ window.initBooksPage = function() {
     var content = document.getElementById('filter-content-mount');
     if (!pinBtn || !closeBtn || !filterDetails || !popover || !sidebar || !sidebarMount || !content) return;
 
+    // Applied filters move to the top of their lists (layout.html
+    // reorderFilters), but only while nobody is clicking in them: when the
+    // popover closes, or the mouse leaves the pinned sidebar. Touch
+    // pointers "leave" the moment a finger lifts, so they're ignored.
+    function reorder() {
+      if (window.reorderFilters) window.reorderFilters(document.getElementById('sidebar-filters'));
+    }
+    filterDetails.addEventListener('toggle', function() {
+      if (!filterDetails.open) reorder();
+    });
+    var mouseInside = false;
+    content.addEventListener('pointerenter', function(e) {
+      if (e.pointerType === 'mouse') mouseInside = true;
+    });
+    content.addEventListener('pointerleave', function(e) {
+      if (e.pointerType !== 'mouse') return;
+      mouseInside = false;
+      if (sidebar.classList.contains('sidebar-open')) reorder();
+    });
+    // Keyboard: tabbing out of the pinned sidebar. (Clicking blank space
+    // inside it also blurs, hence the mouseInside check.)
+    content.addEventListener('focusout', function(e) {
+      if (!mouseInside && sidebar.classList.contains('sidebar-open') && !content.contains(e.relatedTarget)) reorder();
+    });
+
     function pin() {
       filterDetails.removeAttribute('open');
       filterDetails.style.display = 'none';
@@ -541,6 +714,7 @@ window.initBooksPage = function() {
       sidebar.classList.remove('sidebar-open');
       popover.appendChild(content);
       filterDetails.style.display = '';
+      reorder();
     }
 
     pinBtn.addEventListener('click', function(e) {
@@ -561,14 +735,13 @@ window.initBooksPage = function() {
       var si = document.getElementById('live-search');
       if (si) {
         var sf = document.querySelector('.search-form');
-        if (sf && window.innerWidth <= 700) sf.classList.add('search-expanded');
+        if (sf) sf.classList.add('search-expanded');
         si.focus();
       }
     }
     if (e.key === 'Escape' && e.target.id === 'live-search') {
+      // The blur handler collapses it (on desktop only when it's empty).
       e.target.blur();
-      var sf2 = document.querySelector('.search-form');
-      if (sf2) sf2.classList.remove('search-expanded');
     }
   });
 
@@ -580,6 +753,12 @@ window.initBooksPage = function() {
       document.removeEventListener(entry.event, entry.handler, entry.capture);
     });
     documentListeners = [];
+
+    // The action bar element outlives the page (only its contents are
+    // swapped), so don't leave the at-top look on the next page.
+    document.querySelectorAll('.action-bar.at-top').forEach(function(bar) {
+      bar.classList.remove('at-top');
+    });
 
     if (window.BookPopover) window.BookPopover.close();
   };
