@@ -7949,3 +7949,66 @@ html.intro .audio-player {
        html.intro goes away. */
     html.intro .audio-player { animation-duration: 0.001s; animation-delay: 0s; }
 }
+
+/* ============================================================
+   POPOVER ARROWS WITH EDGES
+   The popovers' edge outline (see EDGES above) can't follow the little
+   pointer, so each arrow is drawn here as a clipped shape instead of a
+   border triangle, with its own two-sided edge line in the same color
+   (::before: a chevron band along the two slanted sides, open at the base
+   where it meets the popover's own edge).
+   ============================================================ */
+.user-popover-arrow,
+.filter-options-popover-arrow,
+.sort-popover-arrow,
+.view-options-popover-arrow,
+.upload-popover-arrow {
+    border: 0;
+    width: 16px;
+    height: 8px;
+    background: rgba(var(--surface-rgb), 0.7);
+    clip-path: polygon(50% 0, 0 100%, 100% 100%);
+}
+
+.user-popover-arrow {
+    background: rgba(var(--surface-rgb), 0.75);
+}
+
+.user-popover-arrow::before,
+.filter-options-popover-arrow::before,
+.sort-popover-arrow::before,
+.view-options-popover-arrow::before,
+.upload-popover-arrow::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: var(--edge);
+    /* Outer slanted sides, then the same inset by 1px (1.41 on the 45-degree
+       sides) on the way back. */
+    clip-path: polygon(0 100%, 50% 0, 100% 100%, calc(100% - 1.41px) 100%, 50% 1.41px, 1.41px 100%);
+}
+
+#book-popover-arrow {
+    border: 0;
+    width: 8px;
+    height: 16px;
+    background: rgba(var(--surface-rgb), 0.88);
+    clip-path: polygon(100% 0, 0 50%, 100% 100%);
+}
+
+#book-popover.arrow-right #book-popover-arrow {
+    border: 0;
+    clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
+
+#book-popover-arrow::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: var(--edge);
+    clip-path: polygon(100% 0, 0 50%, 100% 100%, 100% calc(100% - 1.41px), 1.41px 50%, 100% 1.41px);
+}
+
+#book-popover.arrow-right #book-popover-arrow::before {
+    clip-path: polygon(0 0, 100% 50%, 0 100%, 0 calc(100% - 1.41px), calc(100% - 1.41px) 50%, 0 1.41px);
+}
