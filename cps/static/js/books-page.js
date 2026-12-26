@@ -12,8 +12,7 @@ window.initBooksPage = function() {
     var grid = document.querySelector('.books-grid');
     var wrapper = document.querySelector('.main-content');
     var spinner = document.getElementById('books-loading');
-    var clearBtn = document.getElementById('clear-filters');
-    var filterContainer = document.getElementById('sidebar-filters');
+        var filterContainer = document.getElementById('sidebar-filters');
     var searchInput = document.getElementById('live-search');
     var sortDropdown = document.querySelector('.sort-dropdown');
     var sortPopover = document.querySelector('.sort-popover');
@@ -27,9 +26,43 @@ window.initBooksPage = function() {
     // otherwise so fetchFiltered() can always call it safely.
     var updateActiveOption = function() {};
 
+    var statusText = document.getElementById('books-status-text');
+    var statusClear = document.getElementById('books-status-clear');
+
     function updateFiltersIndicator(active) {
       if (filtersToggleBtn) filtersToggleBtn.classList.toggle('has-active-filters', !!active);
     }
+
+    // "Remove Filters" shows while any filter checkbox or search term is applied.
+    function updateStatusClear() {
+      var active = (filterContainer && filterContainer.querySelector('input[type="checkbox"]:checked')) ||
+                   (searchInput && searchInput.value.trim());
+      if (statusClear) statusClear.hidden = !active;
+    }
+    if (statusClear) statusClear.addEventListener('click', clearAllFilters);
+
+    // The status line is "typed" in when the page appears (first load or
+    // arriving from another page): the filter name, then the count, each
+    // revealed left to right in one step per character. Later updates (a
+    // filter change) just swap the text.
+    (function() {
+      if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      var PER_CHAR = 28;   // ms per character
+      var delay = 350;     // after the action bar has started fading in
+      [document.getElementById('books-status-label'), statusText].forEach(function(el) {
+        var n = el ? (el.textContent || '').trim().length : 0;
+        if (!n) return;
+        el.style.setProperty('--type-n', n);
+        el.style.setProperty('--type-ms', (n * PER_CHAR) + 'ms');
+        el.style.setProperty('--type-delay', delay + 'ms');
+        el.classList.add('status-typing');
+        el.addEventListener('animationend', function done() {
+          el.classList.remove('status-typing');
+          el.removeEventListener('animationend', done);
+        });
+        delay += n * PER_CHAR;
+      });
+    })();
 
     // --- Grid/Table view toggle ---
     var VIEW_KEY = 'booksView';
@@ -66,9 +99,20 @@ window.initBooksPage = function() {
     applyView(viewFromUrl() || localStorage.getItem(VIEW_KEY) || 'grid');
 
     if (viewToggle) {
-      viewToggle.addEventListener('click', function(e) {
-        var btn = e.target.closest('.view-toggle-btn');
-        if (btn && btn.dataset.view) applyView(btn.dataset.view);
+      // The whole control is one target: a click anywhere on it (either
+      // icon, or the pill around them) flips to the other view.
+      viewToggle.addEventListener('click', function() {
+        applyView(grid.classList.contains('view-list') ? 'grid' : 'list');
+      });
+
+      // Keyboard: "V" flips between grid and list (not while typing, and
+      // not with Ctrl/Cmd/Alt held).
+      addDocListener('keydown', function(e) {
+        if (e.key.toLowerCase() !== 'v' || e.ctrlKey || e.metaKey || e.altKey) return;
+        var t = e.target;
+        if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+        e.preventDefault();
+        applyView(grid.classList.contains('view-list') ? 'grid' : 'list');
       });
     }
 
@@ -161,11 +205,12 @@ window.initBooksPage = function() {
         }
       });
       var hasChecked = filterContainer.querySelector('input[type="checkbox"]:checked');
-      if (clearBtn) clearBtn.style.display = hasChecked ? '' : 'none';
       updateFiltersIndicator(hasChecked);
       // Applied filters first (layout.html reorderFilters).
       if (window.reorderFilters) window.reorderFilters(filterContainer);
     }
+
+    updateStatusClear();
 
     // --- Filter Logic ---
     function getActiveFilters() {
@@ -201,7 +246,7 @@ window.initBooksPage = function() {
 
     function fetchFiltered() {
       var hasFilters = Object.keys(getActiveFilters()).length > 0;
-      if (clearBtn) clearBtn.style.display = hasFilters ? '' : 'none';
+      updateStatusClear();
       updateFiltersIndicator(hasFilters);
       if (spinner) spinner.style.display = 'flex';
 
@@ -209,13 +254,20 @@ window.initBooksPage = function() {
       activeController = new AbortController();
 
       var filterUrl = buildFilterUrl(currentSort);
-      history.pushState(null, '', filterUrl);
+      if (location.pathname + location.search !== filterUrl) history.pushState(null, '', filterUrl);
       fetch(filterUrl, { signal: activeController.signal })
         .then(function(r) { return r.text(); })
         .then(function(html) {
           var doc = new DOMParser().parseFromString(html, 'text/html');
           var newGrid = doc.querySelector('.books-grid');
           if (!newGrid) return;
+
+          var newStatus = doc.getElementById('books-status-text');
+          if (newStatus && statusText) statusText.textContent = newStatus.textContent;
+          var newLabel = doc.getElementById('books-status-label');
+          var statusLabel = document.getElementById('books-status-label');
+          if (newLabel && statusLabel) statusLabel.textContent = newLabel.textContent;
+          updateStatusClear();
 
           grid.style.transition = 'opacity 0.15s ease';
           grid.style.opacity = '0';
@@ -414,22 +466,22 @@ window.initBooksPage = function() {
     //   });
     // }
 
-    // Clear filters button
-    if (clearBtn) {
-      clearBtn.addEventListener('click', function() {
-        if (filterContainer) {
-          filterContainer.querySelectorAll('input[type="checkbox"]:checked').forEach(function(cb) {
-            cb.checked = false;
-          });
-        }
-        if (searchInput) {
-          searchInput.value = '';
-          if (window.__syncSearchQuery) window.__syncSearchQuery();
-        }
-        if (window.reorderFilters) window.reorderFilters(filterContainer);
-        fetchFiltered();
-      });
+    function clearAllFilters() {
+      if (filterContainer) {
+        filterContainer.querySelectorAll('input[type="checkbox"]:checked').forEach(function(cb) {
+          cb.checked = false;
+        });
+      }
+      if (searchInput) {
+        searchInput.value = '';
+        if (window.__syncSearchQuery) window.__syncSearchQuery();
+      }
+      if (window.reorderFilters) window.reorderFilters(filterContainer);
+      fetchFiltered();
     }
+    // The navbar's Books button (layout.html) calls this when you're already
+    // on the page, at the top: back to the plain, unfiltered book list.
+    window.clearBooksFilters = clearAllFilters;
 
     // --- Sort Handler ---
     // The Sort pill reads "<arrow> <name>" (e.g. "↓ Last Read"). Clicking
@@ -478,9 +530,11 @@ window.initBooksPage = function() {
               dir.title = label;
             }
             sortButtonLabel.appendChild(dir);
-            sortButtonLabel.appendChild(document.createTextNode(' '));
           }
-          sortButtonLabel.appendChild(document.createTextNode(activeShort));
+          var nameEl = document.createElement('span');
+          nameEl.className = 'sort-name';
+          nameEl.textContent = activeShort;
+          sortButtonLabel.appendChild(nameEl);
         }
 
         // Table-view sortable column headers mirror the same active state —
@@ -652,6 +706,40 @@ window.initBooksPage = function() {
   })();
 
 
+  // Covers fade in as they load (instead of popping in one by one as the
+  // images arrive): the stylesheet hides covers only once .fade-covers is
+  // set here, and each image gets .img-in when it has loaded.
+  (function() {
+    var grid = document.querySelector('.books-grid');
+    if (!grid) return;
+    // Only while the document is still loading (the app's first load): moving
+    // between pages (Books <-> Explore) shows covers as they are, with no
+    // hide-then-fade flicker.
+    if (document.readyState === 'complete') return;
+    function reveal(img) { img.classList.add('img-in'); }
+    function check(root) {
+      var imgs = root.tagName === 'IMG' ? [root] : root.querySelectorAll ? root.querySelectorAll('img') : [];
+      for (var i = 0; i < imgs.length; i++) {
+        if (imgs[i].complete && imgs[i].naturalWidth) reveal(imgs[i]);
+      }
+    }
+    // Image load events don't bubble; capture them on the grid.
+    grid.addEventListener('load', function(e) {
+      if (e.target && e.target.tagName === 'IMG') reveal(e.target);
+    }, true);
+    // Rows added by infinite scroll or a filter change; any that are
+    // already cached won't fire load again.
+    new MutationObserver(function(muts) {
+      muts.forEach(function(m) {
+        for (var i = 0; i < m.addedNodes.length; i++) {
+          if (m.addedNodes[i].nodeType === 1) check(m.addedNodes[i]);
+        }
+      });
+    }).observe(grid, { childList: true, subtree: true });
+    check(grid);
+    grid.classList.add('fade-covers');
+  })();
+
   // Upload: handled by the global upload queue (static/js/upload-queue.js).
   // This page's action bar was just (re)built — draw any uploads in
   // progress or finished into it.
@@ -680,6 +768,32 @@ window.initBooksPage = function() {
 
     slider.addEventListener('change', function() {
       localStorage.setItem('bookbag.coverSize', this.value);
+    });
+
+    // − / + step the slider the same way dragging it does.
+    function stepCoverSize(dir) {
+      slider.value = Math.min(+slider.max, Math.max(+slider.min, +slider.value + dir * 30));
+      slider.dispatchEvent(new Event('input', { bubbles: true }));
+      slider.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    document.querySelectorAll('.cover-size-step').forEach(function(btn) {
+      btn.addEventListener('click', function() {
+        stepCoverSize(parseInt(btn.dataset.step, 10));
+      });
+    });
+
+    // Keyboard: "+" / "=" bigger, "-" smaller. Grid view only (the slider is
+    // hidden in list view), never while typing, and leaves Ctrl/Cmd +/-
+    // alone so browser zoom still works.
+    addDocListener('keydown', function(e) {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      var dir = (e.key === '+' || e.key === '=') ? 1 : (e.key === '-' || e.key === '_') ? -1 : 0;
+      if (!dir) return;
+      var t = e.target;
+      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) && t !== slider) return;
+      if (grid.classList.contains('view-list') || slider.offsetParent === null) return;
+      e.preventDefault();
+      stepCoverSize(dir);
     });
   })();
 

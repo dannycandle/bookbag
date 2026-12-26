@@ -63,7 +63,6 @@
       <div class="discover-hero-track">
         {% for entry in hero_entries %}
         <div class="discover-hero-slide">
-          <div class="discover-hero-backdrop" style="background-image: url('{{ url_for('web.get_cover', book_id=entry.Books.id, resolution='og', c=entry.Books|last_modified) }}')"></div>
           <div class="discover-hero-content">
             <div class="discover-hero-cover">{{ image.book_cover(entry.Books) }}</div>
             <div class="discover-hero-info">
@@ -95,7 +94,7 @@
   {% set is_love_stories = row.title | lower == 'love stories' %}
   {% set is_card_style = row.key == 'because_you_read' or is_love_stories %}
   {% set display_entries = row.entries[:8] if is_card_style else row.entries[:10] %}
-  <section class="discover-row discover-slide{% if is_love_stories %} discover-row-featured{% endif %}" data-row-key="{{ row.key }}">
+  <section class="discover-row discover-slide" data-row-key="{{ row.key }}">
     <div class="discover-row-header">
       <h2 class="discover-row-title">{{ row.title }}</h2>
       {% if row.see_all_url %}

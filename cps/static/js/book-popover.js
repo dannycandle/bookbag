@@ -583,6 +583,14 @@
       top = Math.max(b.topLimit, Math.min(top, vh - ph - EDGE));
     }
 
+    // The popover may have moved up whole rows to fit: keep the enlarged
+    // cover level with it.
+    if (g && state.zoom && state.zoom.target && Math.abs(state.zoom.target.top - top) > 0.5) {
+      state.zoom.target.top = top;
+      state.zoom.el.style.top = top + 'px';
+      coverMid = top + state.zoom.target.height / 2;
+    }
+
     popover.style.top = top + 'px';
     popover.style.left = left + 'px';
     arrow.style.top = Math.max(16, Math.min(coverMid - top - 8, ph - 32)) + 'px';

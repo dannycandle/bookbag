@@ -61,6 +61,80 @@
           });
           var lum = 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2];
           root.setAttribute('data-chrome-ink', 1.05 / (lum + 0.05) >= 3 ? 'light' : 'dark');
+
+          // The dark "ink" used for text, icons and button fills in light mode
+          // is a deep shade of the theme color (the default red gives the old
+          // maroon), so a green or blue theme isn't full of maroon. Dark mode
+          // keeps its own white-based values from style.css.
+          // --accent: the theme's hue, vivid and the same in light and dark
+          // mode, for attention-catching fills (the selected navbar button).
+          // --accent-ink is the text color that reads on it. The hue comes
+          // from the theme's light-mode color so both modes agree.
+          var hueRgb = rgb;
+          try {
+            var lc = /^#([0-9a-f]{6})$/i.exec(localStorage.getItem('bookbag.theme.primaryColorLight') || '');
+            if (lc) hueRgb = [0, 2, 4].map(function(i) { return parseInt(lc[1].substr(i, 2), 16); });
+          } catch (e) {}
+          (function() {
+            var r = hueRgb[0] / 255, g = hueRgb[1] / 255, b = hueRgb[2] / 255;
+            var mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn, hh = 0;
+            if (d) {
+              hh = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+              hh = (hh * 60 + 360) % 360;
+            }
+            var S = 0.9, Lt = 0.5;
+            var a = S * Math.min(Lt, 1 - Lt);
+            var f = function(n) {
+              var k = (n + hh / 30) % 12;
+              return Math.round(255 * (Lt - a * Math.max(-1, Math.min(k - 3, 9 - k, 1))));
+            };
+            var ac = [f(0), f(8), f(4)];
+            // Hand-picked accent per swatch; any other color falls back to
+            // the generated vivid one above.
+            //   key:   the swatch's light-mode color (lowercase, no #;
+            //          the swatches are in index.html)
+            //   value: its accent (no #)
+            var picked = {
+              'f94c4c': 'ff3737',   // Red
+              'fad5ad': 'ffb624',   // Orange (the pale yellow-peach theme)
+              '346447': '4ca00c',   // Green
+              '6e9eeb': '304cd9',   // Blue
+              '9b6bb5': '8439db',   // Purple
+              'ffbbdd': 'ff67c8'    // Pink
+            };
+            var hex = hueRgb.map(function(v) { return ('0' + v.toString(16)).slice(-2); }).join('');
+            var pk = picked[hex.toLowerCase()];
+            if (pk) ac = [0, 2, 4].map(function(i) { return parseInt(pk.substr(i, 2), 16); });
+            root.style.setProperty('--accent', 'rgb(' + ac.join(',') + ')');
+            // Always white: pick accents dark enough for it to read.
+            root.style.setProperty('--accent-ink', '#fff');
+          })();
+
+          var inkVars = ['--text', '--text-muted', '--border-tint-rgb'];
+          if (root.getAttribute('data-theme') === 'dark') {
+            inkVars.forEach(function(v) { root.style.removeProperty(v); });
+          } else {
+            var r = rgb[0] / 255, g = rgb[1] / 255, b = rgb[2] / 255;
+            var mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+            var hue = 0, sat = 0;
+            if (d) {
+              sat = d / (1 - Math.abs(mx + mn - 1));
+              hue = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+              hue = (hue * 60 + 360) % 360;
+            }
+            var hsl = function(s, l) {
+              var k = function(n) { return (n + hue / 30) % 12; };
+              var a = s * Math.min(l, 1 - l);
+              return [0, 8, 4].map(function(n) {
+                return Math.round(255 * (l - a * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1))));
+              });
+            };
+            var ink = hsl(Math.min(sat, 0.5), 0.23);
+            var muted = hsl(Math.min(sat * 0.5, 0.3), 0.43);
+            root.style.setProperty('--text', 'rgb(' + ink.join(',') + ')');
+            root.style.setProperty('--text-muted', 'rgb(' + muted.join(',') + ')');
+            root.style.setProperty('--border-tint-rgb', ink.join(', '));
+          }
         } catch (e) {}
       };
       window.updateChromeInk();
@@ -88,6 +162,12 @@
         } catch (e) {}
       };
       window.updateThemeEdge();
+
+      // Marks a full page load so style.css can fade the action bar in once
+      // ("html.intro"). Removed again shortly after, so later in-app page
+      // changes (which re-create the bar's contents) don't replay it.
+      document.documentElement.classList.add('intro');
+      setTimeout(function() { document.documentElement.classList.remove('intro'); }, 1200);
     </script>
   </head>
 
@@ -211,236 +291,7 @@
 
 <div id="popover-overlay"></div>
 <div class="main-content-area">
-    <div class="action-bar">{% if request.endpoint in ('web.index', 'web.books', 'web.books_list') %}<div class="action-bar-group"><details class="filter-options-dropdown">
-    <summary id="mobile-filters-toggle" class="sort-button icon-pill mobile-filters-btn" aria-label="{{ _('Filters') }}">
-      <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="#581C1C" viewBox="0 0 256 256"><path d="M230.6,49.53A15.81,15.81,0,0,0,216,40H40A16,16,0,0,0,28.19,66.76l.08.09L96,139.17V216a16,16,0,0,0,24.87,13.32l32-21.34A16,16,0,0,0,160,194.66V139.17l67.74-72.32.08-.09A15.8,15.8,0,0,0,230.6,49.53ZM40,56h0Zm106.18,74.58A8,8,0,0,0,144,136v58.66L112,216V136a8,8,0,0,0-2.16-5.47L40,56H216Z"></path></svg>
-    </summary>
-    <div class="filter-options-popover">
-      <div class="filter-options-popover-arrow"></div>
-      <button type="button" id="filter-pin-btn" class="filter-pin-btn" aria-label="{{ _('Pin filters to sidebar') }}" title="{{ _('Pin filters to sidebar') }}">
-        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 256 256"><path d="M235.32,81.37,174.63,20.69a16,16,0,0,0-22.63,0L98.37,74.49c-10.66-3.34-35-7.37-60.4,13.14a16,16,0,0,0-1.29,23.78L85,159.71,42.34,202.34a8,8,0,0,0,11.32,11.32L96.29,171l48.29,48.29A16,16,0,0,0,155.9,224c.38,0,.75,0,1.13,0a15.93,15.93,0,0,0,11.64-6.33c19.64-26.1,17.75-47.32,13.19-60L235.33,104A16,16,0,0,0,235.32,81.37ZM224,92.69h0l-57.27,57.46a8,8,0,0,0-1.49,9.22c9.46,18.93-1.8,38.59-9.34,48.62L48,100.08c12.08-9.74,23.64-12.31,32.48-12.31A40.13,40.13,0,0,1,96.81,91a8,8,0,0,0,9.25-1.51L163.32,32,224,92.68Z"></path></svg>
-      </button>
-      <div id="filter-content-mount">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <button class="clear-filters-btn" id="clear-filters" style="display:none;">Clear Filters</button>
-      <div class="side-wrapper" id="sidebar-filters">
-
-      <details class="filter-section" open>
-        <summary class="filter-section-title">Shelves <span class="sidebar-create-shelf-btn" id="sidebar-create-shelf-btn">+</span></summary>
-        <div class="sidebar-create-shelf">
-          <div class="create-shelf-popover" id="sidebar-create-shelf-popover" style="display:none;">
-            <div class="create-shelf-form">
-              <span class="create-shelf-header">Create Shelf</span>
-              <input type="text" id="sidebar-new-shelf-name" placeholder="Shelf name" class="create-shelf-input" autocomplete="off">
-              <span class="create-shelf-error" id="sidebar-create-shelf-error"></span>
-              <label class="create-shelf-public"><input type="checkbox" id="sidebar-new-shelf-public"> Visible to all users</label>
-              {% if config.config_kobo_sync %}
-              <label class="create-shelf-public"><input type="checkbox" id="sidebar-new-shelf-kobo"> Sync with Kobo</label>
-              {% endif %}
-              <button type="button" id="sidebar-create-shelf-submit" class="create-shelf-submit">Save</button>
-            </div>
-          </div>
-        </div>
-        <div class="filter-options" data-max-visible="5">
-          {% if g.shelves_access %}
-          {% for shelf in g.shelves_access %}
-          <div class="shelf-filter-item{% if loop.index > 5 %} filter-overflow{% endif %}"{% if loop.index > 5 %} style="display:none"{% endif %}>
-            <label><input type="checkbox" data-filter-type="shelf" data-filter-id="{{ shelf.id }}" data-filter-value="{{ shelf.name }}" data-book-count="{{ shelf.books.count() }}"> {{ shelf.name }}</label>
-            <div class="shelf-menu">
-              <span class="shelf-menu-btn">
-                <svg width="18" height="18" fill="currentColor" viewBox="0 0 256 256"><path d="M144,128a16,16,0,1,1-16-16A16,16,0,0,1,144,128ZM60,112a16,16,0,1,0,16,16A16,16,0,0,0,60,112Zm136,0a16,16,0,1,0,16,16A16,16,0,0,0,196,112Z"></path></svg>
-              </span>
-              <div class="shelf-menu-popover" style="display:none;">
-                <a class="shelf-menu-item shelf-edit-btn" data-shelf-id="{{ shelf.id }}" data-shelf-name="{{ shelf.name }}" data-shelf-public="{{ shelf.is_public }}" data-shelf-kobo="{{ shelf.kobo_sync|int }}">Edit</a>
-                <a class="shelf-menu-item shelf-delete-btn" data-shelf-id="{{ shelf.id }}" data-shelf-name="{{ shelf.name }}" data-href="{{ url_for('shelf.delete_shelf', shelf_id=shelf.id) }}">Delete</a>
-              </div>
-            </div>
-          </div>
-          {% endfor %}
-          {% if g.shelves_access|length > 5 %}
-          <button class="filter-show-more" type="button">Show {{ g.shelves_access|length - 5 }} more</button>
-          {% endif %}
-          {% endif %}
-        </div>
-      </details>
-
-      <details class="filter-section" open>
-        <summary class="filter-section-title">{{ _('Book Type') }}</summary>
-        <div class="filter-options">
-          <label><input type="checkbox" data-filter-type="booktype" data-filter-value="text"> {{ _('Text') }}</label>
-          <label><input type="checkbox" data-filter-type="booktype" data-filter-value="audio"> {{ _('Audiobook') }}</label>
-        </div>
-      </details>
-
-      {% if filter_authors %}
-      <details class="filter-section" open>
-        <summary class="filter-section-title">Authors</summary>
-        <div class="filter-options" data-max-visible="5">
-          {% for author in filter_authors %}
-          <label{% if loop.index > 5 %} class="filter-overflow" style="display:none"{% endif %}><input type="checkbox" data-filter-type="author" data-filter-id="{{ author.id }}" data-filter-value="{{ author.name }}"> {{ author.name }}</label>
-          {% endfor %}
-          {% if filter_authors|length > 5 %}
-          <button class="filter-show-more" type="button">Show {{ filter_authors|length - 5 }} more</button>
-          {% endif %}
-        </div>
-      </details>
-      {% endif %}
-
-      {% if filter_series %}
-      <details class="filter-section" open>
-        <summary class="filter-section-title">Series</summary>
-        <div class="filter-options" data-max-visible="5">
-          {% for s in filter_series %}
-          <label{% if loop.index > 5 %} class="filter-overflow" style="display:none"{% endif %}><input type="checkbox" data-filter-type="series" data-filter-id="{{ s.id }}" data-filter-value="{{ s.name }}"> {{ s.name }}</label>
-          {% endfor %}
-          {% if filter_series|length > 5 %}
-          <button class="filter-show-more" type="button">Show {{ filter_series|length - 5 }} more</button>
-          {% endif %}
-        </div>
-      </details>
-      {% endif %}
-
-      {% if filter_languages %}
-      <details class="filter-section" open>
-        <summary class="filter-section-title">Language</summary>
-        <div class="filter-options" data-max-visible="5">
-          {% for lang in filter_languages %}
-          <label{% if loop.index > 5 %} class="filter-overflow" style="display:none"{% endif %}><input type="checkbox" data-filter-type="languages" data-filter-value="{{ lang.lang_code }}"> {{ lang.display_name }}</label>
-          {% endfor %}
-          {% if filter_languages|length > 5 %}
-          <button class="filter-show-more" type="button">Show {{ filter_languages|length - 5 }} more</button>
-          {% endif %}
-        </div>
-      </details>
-      {% endif %}
-
-      <details class="filter-section" open>
-        <summary class="filter-section-title">Rating</summary>
-        <div class="filter-options">
-          {% for stars in [5, 4, 3, 2, 1] %}
-          <label><input type="checkbox" data-filter-type="rating" data-filter-value="{{ stars }}"> {{ '★' * stars }}{{ '☆' * (5 - stars) }}</label>
-          {% endfor %}
-        </div>
-      </details>
-
-      <details class="filter-section" open>
-        <summary class="filter-section-title">Progress</summary>
-        <div class="filter-options">
-          <label><input type="checkbox" data-filter-type="progress" data-filter-value="unstarted"> Not Started</label>
-          <label><input type="checkbox" data-filter-type="progress" data-filter-value="inprogress"> In Progress</label>
-          <label><input type="checkbox" data-filter-type="progress" data-filter-value="finished"> Finished</label>
-        </div>
-      </details>
-
-      <details class="filter-section" open>
-        <summary class="filter-section-title">Published</summary>
-        <div class="filter-options">
-          <label><input type="checkbox" data-filter-type="pubdate" data-filter-value="2"> Last 2 years</label>
-          <label><input type="checkbox" data-filter-type="pubdate" data-filter-value="5"> 2–5 years ago</label>
-          <label><input type="checkbox" data-filter-type="pubdate" data-filter-value="10"> 5–10 years ago</label>
-          <label><input type="checkbox" data-filter-type="pubdate" data-filter-value="20"> 10–20 years ago</label>
-          <label><input type="checkbox" data-filter-type="pubdate" data-filter-value="999"> 20+ years ago</label>
-        </div>
-      </details>
-
-      {% if filter_publishers %}
-      <details class="filter-section" open>
-        <summary class="filter-section-title">Publishers</summary>
-        <div class="filter-options" data-max-visible="5">
-          {% for pub in filter_publishers %}
-          <label{% if loop.index > 5 %} class="filter-overflow" style="display:none"{% endif %}><input type="checkbox" data-filter-type="publishers" data-filter-id="{{ pub.id }}" data-filter-value="{{ pub.name }}"> {{ pub.name }}</label>
-          {% endfor %}
-          {% if filter_publishers|length > 5 %}
-          <button class="filter-show-more" type="button">Show {{ filter_publishers|length - 5 }} more</button>
-          {% endif %}
-        </div>
-      </details>
-      {% endif %}
-
-      {% if filter_tags %}
-      <details class="filter-section" open>
-        <summary class="filter-section-title">Tags</summary>
-        <div class="filter-options" data-max-visible="5">
-          {% for tag in filter_tags %}
-          <label{% if loop.index > 5 %} class="filter-overflow" style="display:none"{% endif %}><input type="checkbox" data-filter-type="tags" data-filter-id="{{ tag.id }}" data-filter-value="{{ tag.name }}"> {{ tag.name }}</label>
-          {% endfor %}
-          {% if filter_tags|length > 5 %}
-          <button class="filter-show-more" type="button">Show {{ filter_tags|length - 5 }} more</button>
-          {% endif %}
-        </div>
-      </details>
-      {% endif %}
-
-      </div>
-      </div>
-    </div>
-  </details>{% block sort_control %}{% endblock %}{% block view_control %}{% endblock %}</div>{% endif %}<div class="action-bar-group">{% block action_bar %}{% endblock %}{% block search_control %}{% endblock %}{% if not g.get('setup_mode') and request.endpoint in ('web.index', 'web.books', 'web.books_list') and (current_user.is_authenticated or g.allow_anonymous) %}<details class="user-popover" id="mobile-user-popover">
-      <summary class="sort-button icon-pill profile-btn" aria-label="{{ _('Account') }}">
-         <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="#581C1C" viewBox="0 0 256 256" aria-hidden="true"><path d="M128,26A102,102,0,1,0,230,128,102.12,102.12,0,0,0,128,26ZM71.44,198a66,66,0,0,1,113.12,0,89.8,89.8,0,0,1-113.12,0ZM94,120a34,34,0,1,1,34,34A34,34,0,0,1,94,120Zm99.51,69.64a77.53,77.53,0,0,0-40-31.38,46,46,0,1,0-51,0,77.53,77.53,0,0,0-40,31.38,90,90,0,1,1,131,0Z"></path></svg>
-      </summary>
-      <div class="user-popover-menu">
-        <div class="user-popover-arrow"></div>
-        <div class="up-view">
-        <div class="up-identity">
-          <h3 class="up-name">{{ current_user.name }}</h3>
-          {% if not current_user.is_anonymous and current_user.email %}<div class="up-email">{{ current_user.email }}</div>{% endif %}
-        </div>
-        <div class="form-group themes" id="primary-theme-picker">
-          <div class="theme-swatches">
-            <div class="view-toggle dark-mode-toggle-row" id="dark-mode-toggle-row" role="group" aria-label="{{ _('Theme') }}">
-              <div class="dark-mode-toggle-thumb"></div>
-              <button type="button" class="view-toggle-btn" id="light-mode-btn" aria-label="{{ _('Light mode') }}" aria-pressed="true" onclick="setDarkMode(false)">
-                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="currentColor" viewBox="0 0 256 256"><path d="M120,40V32a8,8,0,0,1,16,0v8a8,8,0,0,1-16,0Zm72,88a64,64,0,1,1-64-64A64.07,64.07,0,0,1,192,128Zm-16,0a48,48,0,1,0-48,48A48.05,48.05,0,0,0,176,128ZM58.34,69.66A8,8,0,0,0,69.66,58.34l-8-8A8,8,0,0,0,50.34,61.66Zm0,116.68-8,8a8,8,0,0,0,11.32,11.32l8-8a8,8,0,0,0-11.32-11.32ZM192,72a8,8,0,0,0,5.66-2.34l8-8a8,8,0,0,0-11.32-11.32l-8,8A8,8,0,0,0,192,72Zm5.66,114.34a8,8,0,0,0-11.32,11.32l8,8a8,8,0,0,0,11.32-11.32ZM40,120H32a8,8,0,0,0,0,16h8a8,8,0,0,0,0-16Zm88,88a8,8,0,0,0-8,8v8a8,8,0,0,0,16,0v-8A8,8,0,0,0,128,208Zm96-88h-8a8,8,0,0,0,0,16h8a8,8,0,0,0,0-16Z"></path></svg>
-              </button>
-              <button type="button" class="view-toggle-btn" id="dark-mode-btn" aria-label="{{ _('Dark mode') }}" aria-pressed="false" onclick="setDarkMode(true)">
-                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="currentColor" viewBox="0 0 256 256"><path d="M233.54,142.23a8,8,0,0,0-8-2,88.08,88.08,0,0,1-109.8-109.8,8,8,0,0,0-10-10,104.84,104.84,0,0,0-52.91,37A104,104,0,0,0,136,224a103.09,103.09,0,0,0,62.52-20.88,104.84,104.84,0,0,0,37-52.91A8,8,0,0,0,233.54,142.23ZM188.9,190.34A88,88,0,0,1,65.66,67.11a89,89,0,0,1,31.4-26A106,106,0,0,0,96,56,104.11,104.11,0,0,0,200,160a106,106,0,0,0,14.92-1.06A89,89,0,0,1,188.9,190.34Z"></path></svg>
-              </button>
-            </div>
-            <button type="button" class="theme-swatch primary-swatch active" data-color-light="#F94C4C" data-color-dark="#290808" style="--swatch-light:#F94C4C; --swatch-dark:#290808;" onclick="selectPrimaryColor(this)" title="Red"></button>
-            <button type="button" class="theme-swatch primary-swatch" data-color-light="#fad5ad" data-color-dark="#2c1a08" style="--swatch-light:#fad5ad; --swatch-dark:#2c1a08;" onclick="selectPrimaryColor(this)" title="Orange"></button>
-            <button type="button" class="theme-swatch primary-swatch" data-color-light="#346447" data-color-dark="#091c12" style="--swatch-light:#346447; --swatch-dark:#091c12;" onclick="selectPrimaryColor(this)" title="Green"></button>
-            <button type="button" class="theme-swatch primary-swatch" data-color-light="#6e9eeb" data-color-dark="#00102c" style="--swatch-light:#6e9eeb; --swatch-dark:#00102c;" onclick="selectPrimaryColor(this)" title="Blue"></button>
-            <button type="button" class="theme-swatch primary-swatch" data-color-light="#9B6BB5" data-color-dark="#1f0f2d" style="--swatch-light:#9B6BB5; --swatch-dark:#1f0f2d;" onclick="selectPrimaryColor(this)" title="Purple"></button>
-            <button type="button" class="theme-swatch primary-swatch" data-color-light="#ffbbdd" data-color-dark="#2a0417" style="--swatch-light:#ffbbdd; --swatch-dark:#2a0417;" onclick="selectPrimaryColor(this)" title="Pink"></button>
-          </div>
-        </div>
-        <div class="user-popover-divider"></div>
-        {% if current_user.is_anonymous %}
-        <button class="user-popup-button" onclick="window.location.href='{{url_for('web.login')}}'">
-          <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="#000000" viewBox="0 0 256 256"><path d="M141.66,133.66l-40,40a8,8,0,0,1-11.32-11.32L116.69,136H24a8,8,0,0,1,0-16h92.69L90.34,93.66a8,8,0,0,1,11.32-11.32l40,40A8,8,0,0,1,141.66,133.66ZM192,32H136a8,8,0,0,0,0,16h56V208H136a8,8,0,0,0,0,16h56a16,16,0,0,0,16-16V48A16,16,0,0,0,192,32Z"></path></svg>
-          Sign In
-        </button>
-        {% if config.config_public_reg %}
-        <button class="user-popup-button" onclick="window.location.href='{{url_for('web.register')}}'">
-          <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="#000000" viewBox="0 0 256 256"><path d="M256,136a8,8,0,0,1-8,8H232v16a8,8,0,0,1-16,0V144H200a8,8,0,0,1,0-16h16V112a8,8,0,0,1,16,0v16h16A8,8,0,0,1,256,136Zm-57.87,58.85a8,8,0,0,1-12.26,10.3C165.75,181.19,138.09,168,108,168s-57.75,13.19-77.87,37.15a8,8,0,0,1-12.25-10.3A109.21,109.21,0,0,1,56,161.06a68,68,0,1,1,104,0A109.21,109.21,0,0,1,198.13,194.85ZM108,152a52,52,0,1,0-52-52A52.06,52.06,0,0,0,108,152Z"></path></svg>
-          Sign Up
-        </button>
-        {% endif %}
-        {% else %}
-        <button type="button" class="user-popup-button up-edit-open" data-profile-url="{{url_for('web.profile')}}">
-          <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="#000000" viewBox="0 0 256 256"><path d="M230.92,212c-15.23-26.33-38.7-45.21-66.09-54.16a72,72,0,1,0-73.66,0C63.78,166.78,40.31,185.66,25.08,212a8,8,0,1,0,13.85,8c18.84-32.56,52.14-52,89.07-52s70.23,19.44,89.07,52a8,8,0,1,0,13.85-8ZM72,96a56,56,0,1,1,56,56A56.06,56.06,0,0,1,72,96Z"></path></svg>
-          Edit Profile
-        </button>
-        {% endif %}
-        {% if current_user.role_admin() %}
-        <button class="user-popup-button" data-admin-url="{{url_for('admin.admin')}}" onclick="navigateToAdmin()">
-          <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="#000000" viewBox="0 0 256 256"><path d="M232,120H215.63a87.27,87.27,0,0,0-7.74-28.88l14.18-8.19a8,8,0,0,0-8-13.86l-14.2,8.2a88.78,88.78,0,0,0-21.14-21.14l8.2-14.2a8,8,0,0,0-13.86-8l-8.19,14.18A87.27,87.27,0,0,0,136,40.37V24a8,8,0,0,0-16,0V40.37a87.27,87.27,0,0,0-28.88,7.74L82.93,33.93a8,8,0,0,0-13.86,8l8.2,14.2A88.78,88.78,0,0,0,56.13,77.27l-14.2-8.2a8,8,0,0,0-8,13.86l14.18,8.19A87.27,87.27,0,0,0,40.37,120H24a8,8,0,0,0,0,16H40.37a87.27,87.27,0,0,0,7.74,28.88l-14.18,8.19a8,8,0,0,0,4,14.93,7.92,7.92,0,0,0,4-1.07l14.2-8.2a88.78,88.78,0,0,0,21.14,21.14l-8.2,14.2a8,8,0,0,0,13.86,8l8.19-14.18A87.27,87.27,0,0,0,120,215.63V232a8,8,0,0,0,16,0V215.63a87.27,87.27,0,0,0,28.88-7.74l8.19,14.18a8,8,0,0,0,13.86-8l-8.2-14.2a88.78,88.78,0,0,0,21.14-21.14l14.2,8.2A8,8,0,0,0,225,184a8,8,0,0,0-2.92-10.93l-14.18-8.19A87.27,87.27,0,0,0,215.63,136H232a8,8,0,0,0,0-16ZM128,56a72.08,72.08,0,0,1,71.54,64H132.62L99.16,62.05A71.58,71.58,0,0,1,128,56ZM56,128A72,72,0,0,1,85.31,70.06L118.76,128,85.31,185.94A72,72,0,0,1,56,128Zm72,72A71.58,71.58,0,0,1,99.16,194L132.62,136h66.92A72.08,72.08,0,0,1,128,200Z"></path></svg>
-          Settings
-        </button>
-        {% endif %}
-        {% if not current_user.is_anonymous %}
-        <button class="user-popup-button" onclick="window.location.href='{{url_for('web.logout')}}'">
-            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="#000000" viewBox="0 0 256 256"><path d="M120,216a8,8,0,0,1-8,8H48a8,8,0,0,1-8-8V40a8,8,0,0,1,8-8h64a8,8,0,0,1,0,16H56V208h56A8,8,0,0,1,120,216Zm109.66-93.66-40-40a8,8,0,0,0-11.32,11.32L204.69,120H112a8,8,0,0,0,0,16h92.69l-26.35,26.34a8,8,0,0,0,11.32,11.32l40-40A8,8,0,0,0,229.66,122.34Z"></path></svg>
-            Sign Out
-        </button>
-        {% endif %}
-        </div>
-        {% if not current_user.is_anonymous %}
-        {#- Filled with profile_edit.html by profile-popover.js on "Edit Profile". -#}
-        <div class="up-edit" data-src="{{ url_for('web.profile') }}" data-error-label="{{ _("Couldn't load your profile") }}"></div>
-        {% endif %}
-      </div>
-    </details>{% endif %}</div></div>
+    <div class="action-bar{% block action_bar_classes %}{% endblock %}">{% block action_bar_content %}<div class="action-bar-group">{% block action_bar %}{% endblock %}{% block search_control %}{% endblock %}</div>{% endblock %}</div>
       <div class="main-content-wrapper">{% block body %}{% endblock %}</div>
 </div>
 
@@ -475,7 +326,7 @@
 {#- Floating audiobook player (static/js/audio-player.js). Outside the
     swapped content area so playback survives in-app navigation; floats
     in the bottom-right corner and can be expanded. -#}
-<div id="audio-player" class="audio-player" hidden data-auth="{{ '1' if not current_user.is_anonymous else '0' }}" data-error-label="{{ _("Couldn't load this audio file") }}" aria-label="{{ _('Audio player') }}" role="region">
+<div id="audio-player" class="audio-player" hidden data-auth="{{ '1' if not current_user.is_anonymous else '0' }}" data-error-label="{{ _("Couldn't load this audio file") }}" data-reconnect-label="{{ _('Reconnecting…') }}" aria-label="{{ _('Audio player') }}" role="region">
   <audio id="audio-player-el" preload="metadata"></audio>
   <div class="ap-main">
     <button type="button" class="ap-cover" id="ap-cover" aria-label="{{ _('Expand player') }}">
@@ -583,16 +434,36 @@
         var activeBtn = document.querySelector('.navigation-items > .nav-button.active');
         if (pill && activeBtn) {
           var inset = 7;
+          // First placement (page load): put the pill straight in position,
+          // without the slide from the corner its CSS transition would
+          // otherwise play from the pill's initial 0x0 state.
+          var firstPlacement = !pill.dataset.placed;
+          if (firstPlacement) pill.style.transition = 'none';
+          pill.dataset.placed = '1';
           pill.style.opacity = '1';
           pill.style.left = (activeBtn.offsetLeft - inset) + 'px';
           pill.style.top = (activeBtn.offsetTop - inset) + 'px';
           pill.style.width = (activeBtn.offsetWidth + inset * 2) + 'px';
           pill.style.height = (activeBtn.offsetHeight + inset * 2) + 'px';
+          if (firstPlacement) {
+            void pill.offsetWidth; // apply the position before transitions return
+            pill.style.transition = '';
+          }
         } else if (pill) {
           pill.style.opacity = '0';
         }
       };
       window.updateNavActiveState();
+      // The label font loading can change the buttons' widths: re-fit the
+      // pill without animating it.
+      if (document.fonts && document.fonts.ready) {
+        document.fonts.ready.then(function() {
+          var pill = document.getElementById('nav-active-pill');
+          if (!pill) return;
+          delete pill.dataset.placed;
+          window.updateNavActiveState();
+        });
+      }
     </script>
 
     <script>
@@ -654,6 +525,7 @@
           localStorage.setItem(PRIMARY_DARK_KEY, dark);
         } catch (e) {}
         if (window.updateThemeEdge) window.updateThemeEdge();
+        if (window.updateChromeInk) window.updateChromeInk(); // --accent reads the saved light color
         document.querySelectorAll('.primary-swatch').forEach(function(swatch) {
           swatch.classList.toggle('active', swatch === btn);
         });
@@ -755,7 +627,7 @@
             d.dataset.popoverRegistered = 'true';
             var close = register(function() {
               d.removeAttribute('open');
-            });
+            }, d);
             d.querySelector('summary').addEventListener('click', function() {
               if (!d.open) {
                 closeAll(close, d);
@@ -790,11 +662,17 @@
           return document.querySelectorAll('details.sort-dropdown[open], details.user-popover[open], details.detail-icon-dropdown[open], details.detail-action-dropdown[open], details.view-options-dropdown[open], details.filter-options-dropdown[open], details.upload-dropdown[open]');
         }
         var suppressNextPopoverClick = false;
+        // The filter popover's shelf menus and the create/edit-shelf form are
+        // moved to <body> (filterbar.js), so they're outside it in the DOM but
+        // part of it as far as the user is concerned.
+        function inFilterExtras(el) {
+          return !!el.closest('.shelf-menu-popover, .create-shelf-popover');
+        }
         document.addEventListener('pointerdown', function(e) {
           if (e.target.closest('summary')) return;
           var closedAny = false;
           openDetailsPopovers().forEach(function(d) {
-            if (!d.contains(e.target)) {
+            if (!d.contains(e.target) && !(d.matches('.filter-options-dropdown') && inFilterExtras(e.target))) {
               d.removeAttribute('open');
               closedAny = true;
             }
@@ -814,7 +692,7 @@
           }
           if (e.target.closest('summary')) return;
           openDetailsPopovers().forEach(function(d) {
-            if (!d.contains(e.target)) d.removeAttribute('open');
+            if (!d.contains(e.target) && !(d.matches('.filter-options-dropdown') && inFilterExtras(e.target))) d.removeAttribute('open');
           });
         }, true);
 
@@ -964,6 +842,7 @@
       var newPill = oldPillPos && document.getElementById('nav-active-pill');
       if (newPill) {
         newPill.style.transition = 'none';
+        newPill.dataset.placed = '1'; // carried over: it slides, not a first placement
         newPill.style.opacity = '1';
         newPill.style.left = oldPillPos.left;
         newPill.style.top = oldPillPos.top;
@@ -1005,11 +884,17 @@
       var currentActionBar = document.querySelector('.action-bar');
       if (newActionBar && currentActionBar) {
         currentActionBar.innerHTML = newActionBar.innerHTML;
+        // The books page's bar starts in its scrolled-to-top look (the page
+        // is at the top): take that from the server's markup rather than
+        // letting books-page.js add it later, which would animate.
+        currentActionBar.classList.toggle('at-top', newActionBar.classList.contains('at-top'));
         // The profile popover (with its theme swatches / dark-mode toggle)
         // lives inside .action-bar, so this swap resets it to server-
         // rendered defaults — re-sync the visual controls to match the
         // still-applied localStorage theme state.
         if (window.syncThemeControls) window.syncThemeControls();
+        // Same for the filter popover (shelf + / menus, show more).
+        if (window.initFilterBar) window.initFilterBar();
       }
 
       // 3b. Replace nav slot (bottom navbar, or the close button it's
@@ -1462,12 +1347,17 @@
 
       // Already on books page? (not search or other pages that also have .books-grid)
       if (mainContent && grid && !document.body.classList.contains('advsearch')) {
+        // Scrolled down: the first click only scrolls back up.
         if (mainContent.scrollTop > 5) {
           mainContent.scrollTo({ top: 0, behavior: 'smooth' });
           return;
         }
-        // Already at top — fade-refresh the grid
-        refreshBooksGrid(booksUrl, grid);
+        // Already at top: back to the plain book list, filters and search
+        // cleared (the filter bar, status line and URL reset with it).
+        // Falls back to a plain grid refresh if the page script isn't there.
+        window.Popovers.closeAll();
+        if (window.clearBooksFilters) window.clearBooksFilters();
+        else refreshBooksGrid(booksUrl, grid);
         return;
       }
 

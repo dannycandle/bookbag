@@ -3,7 +3,194 @@
     language), not cached from the first. -#}
 {% import 'books_columns.html' as cols with context %}
 {% extends "layout.html" %}
-{% block sort_control %}
+{#- The page opens scrolled to the top, so the bar starts in its at-top look
+    (books-page.js keeps it in sync after that). -#}
+{% block action_bar_classes %} at-top{% endblock %}
+{% block action_bar_content %}
+{#- Three groups: left (filters, sort, view, cover size, columns), center
+    (count, pin, remove filters), right (selection, upload, search, account).
+    Filters sit at the far left and search at the far right. -#}
+<div class="action-bar-group action-group-left">
+<div class="action-cluster action-cluster-nav">
+<details class="filter-options-dropdown">
+    <summary id="mobile-filters-toggle" class="sort-button icon-pill mobile-filters-btn" aria-label="{{ _('Filters') }}">
+      <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="#581C1C" viewBox="0 0 256 256"><path d="M230.6,49.53A15.81,15.81,0,0,0,216,40H40A16,16,0,0,0,28.19,66.76l.08.09L96,139.17V216a16,16,0,0,0,24.87,13.32l32-21.34A16,16,0,0,0,160,194.66V139.17l67.74-72.32.08-.09A15.8,15.8,0,0,0,230.6,49.53ZM40,56h0Zm106.18,74.58A8,8,0,0,0,144,136v58.66L112,216V136a8,8,0,0,0-2.16-5.47L40,56H216Z"></path></svg>
+    </summary>
+    <div class="filter-options-popover">
+      <div class="filter-options-popover-arrow"></div>
+      <button type="button" id="filter-pin-btn" class="filter-pin-btn" aria-label="{{ _('Pin filters to sidebar') }}" title="{{ _('Pin filters to sidebar') }}">
+        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 256 256"><path d="M235.32,81.37,174.63,20.69a16,16,0,0,0-22.63,0L98.37,74.49c-10.66-3.34-35-7.37-60.4,13.14a16,16,0,0,0-1.29,23.78L85,159.71,42.34,202.34a8,8,0,0,0,11.32,11.32L96.29,171l48.29,48.29A16,16,0,0,0,155.9,224c.38,0,.75,0,1.13,0a15.93,15.93,0,0,0,11.64-6.33c19.64-26.1,17.75-47.32,13.19-60L235.33,104A16,16,0,0,0,235.32,81.37ZM224,92.69h0l-57.27,57.46a8,8,0,0,0-1.49,9.22c9.46,18.93-1.8,38.59-9.34,48.62L48,100.08c12.08-9.74,23.64-12.31,32.48-12.31A40.13,40.13,0,0,1,96.81,91a8,8,0,0,0,9.25-1.51L163.32,32,224,92.68Z"></path></svg>
+      </button>
+      <div id="filter-content-mount">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="side-wrapper" id="sidebar-filters">
+
+      <details class="filter-section" open>
+        <summary class="filter-section-title">Shelves <span class="sidebar-create-shelf-btn" id="sidebar-create-shelf-btn">+</span></summary>
+        <div class="sidebar-create-shelf">
+          <div class="create-shelf-popover" id="sidebar-create-shelf-popover" style="display:none;">
+            <div class="create-shelf-form">
+              <span class="create-shelf-header">Create Shelf</span>
+              <input type="text" id="sidebar-new-shelf-name" placeholder="Shelf name" class="create-shelf-input" autocomplete="off">
+              <span class="create-shelf-error" id="sidebar-create-shelf-error"></span>
+              <label class="create-shelf-public"><input type="checkbox" id="sidebar-new-shelf-public"> Visible to all users</label>
+              {% if config.config_kobo_sync %}
+              <label class="create-shelf-public"><input type="checkbox" id="sidebar-new-shelf-kobo"> Sync with Kobo</label>
+              {% endif %}
+              <button type="button" id="sidebar-create-shelf-submit" class="create-shelf-submit">Save</button>
+            </div>
+          </div>
+        </div>
+        <div class="filter-options" data-max-visible="5">
+          {% if g.shelves_access %}
+          {% for shelf in g.shelves_access %}
+          <div class="shelf-filter-item{% if loop.index > 5 %} filter-overflow{% endif %}"{% if loop.index > 5 %} style="display:none"{% endif %}>
+            <label><input type="checkbox" data-filter-type="shelf" data-filter-id="{{ shelf.id }}" data-filter-value="{{ shelf.name }}" data-book-count="{{ shelf.books.count() }}"> {{ shelf.name }}</label>
+            <div class="shelf-menu">
+              <span class="shelf-menu-btn">
+                <svg width="18" height="18" fill="currentColor" viewBox="0 0 256 256"><path d="M144,128a16,16,0,1,1-16-16A16,16,0,0,1,144,128ZM60,112a16,16,0,1,0,16,16A16,16,0,0,0,60,112Zm136,0a16,16,0,1,0,16,16A16,16,0,0,0,196,112Z"></path></svg>
+              </span>
+              <div class="shelf-menu-popover" style="display:none;">
+                <a class="shelf-menu-item shelf-edit-btn" data-shelf-id="{{ shelf.id }}" data-shelf-name="{{ shelf.name }}" data-shelf-public="{{ shelf.is_public }}" data-shelf-kobo="{{ shelf.kobo_sync|int }}">Edit</a>
+                <a class="shelf-menu-item shelf-delete-btn" data-shelf-id="{{ shelf.id }}" data-shelf-name="{{ shelf.name }}" data-href="{{ url_for('shelf.delete_shelf', shelf_id=shelf.id) }}">Delete</a>
+              </div>
+            </div>
+          </div>
+          {% endfor %}
+          {% if g.shelves_access|length > 5 %}
+          <button class="filter-show-more" type="button">Show {{ g.shelves_access|length - 5 }} more</button>
+          {% endif %}
+          {% endif %}
+        </div>
+      </details>
+
+      <details class="filter-section" open>
+        <summary class="filter-section-title">{{ _('Book Type') }}</summary>
+        <div class="filter-options">
+          <label><input type="checkbox" data-filter-type="booktype" data-filter-value="text"> {{ _('Text') }}</label>
+          <label><input type="checkbox" data-filter-type="booktype" data-filter-value="audio"> {{ _('Audiobook') }}</label>
+        </div>
+      </details>
+
+      {% if filter_authors %}
+      <details class="filter-section" open>
+        <summary class="filter-section-title">Authors</summary>
+        <div class="filter-options" data-max-visible="5">
+          {% for author in filter_authors %}
+          <label{% if loop.index > 5 %} class="filter-overflow" style="display:none"{% endif %}><input type="checkbox" data-filter-type="author" data-filter-id="{{ author.id }}" data-filter-value="{{ author.name }}"> {{ author.name }}</label>
+          {% endfor %}
+          {% if filter_authors|length > 5 %}
+          <button class="filter-show-more" type="button">Show {{ filter_authors|length - 5 }} more</button>
+          {% endif %}
+        </div>
+      </details>
+      {% endif %}
+
+      {% if filter_series %}
+      <details class="filter-section" open>
+        <summary class="filter-section-title">Series</summary>
+        <div class="filter-options" data-max-visible="5">
+          {% for s in filter_series %}
+          <label{% if loop.index > 5 %} class="filter-overflow" style="display:none"{% endif %}><input type="checkbox" data-filter-type="series" data-filter-id="{{ s.id }}" data-filter-value="{{ s.name }}"> {{ s.name }}</label>
+          {% endfor %}
+          {% if filter_series|length > 5 %}
+          <button class="filter-show-more" type="button">Show {{ filter_series|length - 5 }} more</button>
+          {% endif %}
+        </div>
+      </details>
+      {% endif %}
+
+      {% if filter_languages %}
+      <details class="filter-section" open>
+        <summary class="filter-section-title">Language</summary>
+        <div class="filter-options" data-max-visible="5">
+          {% for lang in filter_languages %}
+          <label{% if loop.index > 5 %} class="filter-overflow" style="display:none"{% endif %}><input type="checkbox" data-filter-type="languages" data-filter-value="{{ lang.lang_code }}"> {{ lang.display_name }}</label>
+          {% endfor %}
+          {% if filter_languages|length > 5 %}
+          <button class="filter-show-more" type="button">Show {{ filter_languages|length - 5 }} more</button>
+          {% endif %}
+        </div>
+      </details>
+      {% endif %}
+
+      <details class="filter-section" open>
+        <summary class="filter-section-title">Rating</summary>
+        <div class="filter-options">
+          {% for stars in [5, 4, 3, 2, 1] %}
+          <label><input type="checkbox" data-filter-type="rating" data-filter-value="{{ stars }}"> {{ '★' * stars }}{{ '☆' * (5 - stars) }}</label>
+          {% endfor %}
+        </div>
+      </details>
+
+      <details class="filter-section" open>
+        <summary class="filter-section-title">Progress</summary>
+        <div class="filter-options">
+          <label><input type="checkbox" data-filter-type="progress" data-filter-value="unstarted"> Not Started</label>
+          <label><input type="checkbox" data-filter-type="progress" data-filter-value="inprogress"> In Progress</label>
+          <label><input type="checkbox" data-filter-type="progress" data-filter-value="finished"> Finished</label>
+        </div>
+      </details>
+
+      <details class="filter-section" open>
+        <summary class="filter-section-title">Published</summary>
+        <div class="filter-options">
+          <label><input type="checkbox" data-filter-type="pubdate" data-filter-value="2"> Last 2 years</label>
+          <label><input type="checkbox" data-filter-type="pubdate" data-filter-value="5"> 2–5 years ago</label>
+          <label><input type="checkbox" data-filter-type="pubdate" data-filter-value="10"> 5–10 years ago</label>
+          <label><input type="checkbox" data-filter-type="pubdate" data-filter-value="20"> 10–20 years ago</label>
+          <label><input type="checkbox" data-filter-type="pubdate" data-filter-value="999"> 20+ years ago</label>
+        </div>
+      </details>
+
+      {% if filter_publishers %}
+      <details class="filter-section" open>
+        <summary class="filter-section-title">Publishers</summary>
+        <div class="filter-options" data-max-visible="5">
+          {% for pub in filter_publishers %}
+          <label{% if loop.index > 5 %} class="filter-overflow" style="display:none"{% endif %}><input type="checkbox" data-filter-type="publishers" data-filter-id="{{ pub.id }}" data-filter-value="{{ pub.name }}"> {{ pub.name }}</label>
+          {% endfor %}
+          {% if filter_publishers|length > 5 %}
+          <button class="filter-show-more" type="button">Show {{ filter_publishers|length - 5 }} more</button>
+          {% endif %}
+        </div>
+      </details>
+      {% endif %}
+
+      {% if filter_tags %}
+      <details class="filter-section" open>
+        <summary class="filter-section-title">Tags</summary>
+        <div class="filter-options" data-max-visible="5">
+          {% for tag in filter_tags %}
+          <label{% if loop.index > 5 %} class="filter-overflow" style="display:none"{% endif %}><input type="checkbox" data-filter-type="tags" data-filter-id="{{ tag.id }}" data-filter-value="{{ tag.name }}"> {{ tag.name }}</label>
+          {% endfor %}
+          {% if filter_tags|length > 5 %}
+          <button class="filter-show-more" type="button">Show {{ filter_tags|length - 5 }} more</button>
+          {% endif %}
+        </div>
+      </details>
+      {% endif %}
+
+      </div>
+      </div>
+    </div>
+</details>
+{% if entries[0] or filter_qs %}
+  {#- Grid/list toggle: both views side by side, the current one
+      highlighted (books-page.js sets aria-pressed). -#}
+  <div class="view-toggle" id="books-view-toggle" role="group" aria-label="{{ _('View') }}">
+    <button type="button" class="view-toggle-btn" data-view="grid" aria-pressed="true"
+            aria-label="{{ _('Grid view') }}" title="{{ _('Grid view') }}">
+      <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="currentColor" viewBox="0 0 256 256" aria-hidden="true"><path d="M104,40H56A16,16,0,0,0,40,56v48a16,16,0,0,0,16,16h48a16,16,0,0,0,16-16V56A16,16,0,0,0,104,40Zm0,64H56V56h48v48Zm96-64H152a16,16,0,0,0-16,16v48a16,16,0,0,0,16,16h48a16,16,0,0,0,16-16V56A16,16,0,0,0,200,40Zm0,64H152V56h48v48Zm-96,32H56a16,16,0,0,0-16,16v48a16,16,0,0,0,16,16h48a16,16,0,0,0,16-16V152A16,16,0,0,0,104,136Zm0,64H56V152h48v48Zm96-64H152a16,16,0,0,0-16,16v48a16,16,0,0,0,16,16h48a16,16,0,0,0,16-16V152A16,16,0,0,0,200,136Zm0,64H152V152h48v48Z"></path></svg>
+    </button>
+    <button type="button" class="view-toggle-btn" data-view="list" aria-pressed="false"
+            aria-label="{{ _('List view') }}" title="{{ _('List view') }}">
+      <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="currentColor" viewBox="0 0 256 256" aria-hidden="true"><path d="M208,136H48a16,16,0,0,0-16,16v40a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V152A16,16,0,0,0,208,136Zm0,56H48V152H208v40Zm0-144H48A16,16,0,0,0,32,64v40a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V64A16,16,0,0,0,208,48Zm0,56H48V64H208v40Z"></path></svg>
+    </button>
+  </div>
+{% endif %}
+</div>
+<div class="action-cluster action-cluster-context">
 {% if entries[0] or filter_qs %}
   <details class="sort-dropdown" data-current-sort="{{ order or 'recent' }}">
   <summary class="sort-button">Sort</summary>
@@ -41,29 +228,21 @@
   </div>
 </details>
 {% endif %}
-{% endblock %}
-
-{% block view_control %}
 {% if entries[0] or filter_qs %}
-  {#- Grid/list toggle: both views side by side, the current one
-      highlighted (books-page.js sets aria-pressed). -#}
-  <div class="view-toggle" id="books-view-toggle" role="group" aria-label="{{ _('View') }}">
-    <button type="button" class="view-toggle-btn" data-view="grid" aria-pressed="true"
-            aria-label="{{ _('Grid view') }}" title="{{ _('Grid view') }}">
-      <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="currentColor" viewBox="0 0 256 256" aria-hidden="true"><path d="M104,40H56A16,16,0,0,0,40,56v48a16,16,0,0,0,16,16h48a16,16,0,0,0,16-16V56A16,16,0,0,0,104,40Zm0,64H56V56h48v48Zm96-64H152a16,16,0,0,0-16,16v48a16,16,0,0,0,16,16h48a16,16,0,0,0,16-16V56A16,16,0,0,0,200,40Zm0,64H152V56h48v48Zm-96,32H56a16,16,0,0,0-16,16v48a16,16,0,0,0,16,16h48a16,16,0,0,0,16-16V152A16,16,0,0,0,104,136Zm0,64H56V152h48v48Zm96-64H152a16,16,0,0,0-16,16v48a16,16,0,0,0,16,16h48a16,16,0,0,0,16-16V152A16,16,0,0,0,200,136Zm0,64H152V152h48v48Z"></path></svg>
-    </button>
-    <button type="button" class="view-toggle-btn" data-view="list" aria-pressed="false"
-            aria-label="{{ _('List view') }}" title="{{ _('List view') }}">
-      <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="currentColor" viewBox="0 0 256 256" aria-hidden="true"><path d="M224,128a8,8,0,0,1-8,8H40a8,8,0,0,1,0-16H216A8,8,0,0,1,224,128ZM40,72H216a8,8,0,0,0,0-16H40a8,8,0,0,0,0,16ZM216,184H40a8,8,0,0,0,0,16H216a8,8,0,0,0,0-16Z"></path></svg>
-    </button>
-  </div>
-  {#- Cover size: the icon with the slider beside it, right in the bar.
+  {#- Cover size: − and + either side of the slider, right in the bar.
       Grid view only (hidden in list view and on phones, which use a fixed
       two-column grid). -#}
   <div class="action-item sort-button cover-size-control" id="cover-size-option">
-    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="#581C1C" viewBox="0 0 256 256" aria-hidden="true"><path d="M136,116H48a4,4,0,0,0-4,4v88a4,4,0,0,0,4,4h88a4,4,0,0,0,4-4V120A4,4,0,0,0,136,116Zm-4,88H52V124h80Zm80-20v16a12,12,0,0,1-12,12H176a4,4,0,0,1,0-8h24a4,4,0,0,0,4-4V184a4,4,0,0,1,8,0Zm0-72v32a4,4,0,0,1-8,0V112a4,4,0,0,1,8,0Zm0-56V72a4,4,0,0,1-8,0V56a4,4,0,0,0-4-4H184a4,4,0,0,1,0-8h16A12,12,0,0,1,212,56Zm-64-8a4,4,0,0,1-4,4H112a4,4,0,0,1,0-8h32A4,4,0,0,1,148,48ZM44,80V56A12,12,0,0,1,56,44H72a4,4,0,0,1,0,8H56a4,4,0,0,0-4,4V80a4,4,0,0,1-8,0Z"></path></svg>
+    <button type="button" class="cover-size-step" data-step="-1" aria-label="{{ _('Smaller covers') }}" title="{{ _('Smaller covers') }}">
+      <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" viewBox="0 0 256 256" aria-hidden="true"><path d="M224,128a8,8,0,0,1-8,8H40a8,8,0,0,1,0-16H216A8,8,0,0,1,224,128Z"></path></svg>
+    </button>
     <input type="range" class="cover-size-slider" id="cover-size-slider" min="120" max="360" value="180" aria-label="{{ _('Cover size') }}" title="{{ _('Cover size') }}">
+    <button type="button" class="cover-size-step" data-step="1" aria-label="{{ _('Larger covers') }}" title="{{ _('Larger covers') }}">
+      <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" viewBox="0 0 256 256" aria-hidden="true"><path d="M224,128a8,8,0,0,1-8,8H136v80a8,8,0,0,1-16,0V136H40a8,8,0,0,1,0-16h80V40a8,8,0,0,1,16,0v80h80A8,8,0,0,1,224,128Z"></path></svg>
+    </button>
   </div>
+{% endif %}
+{% if entries[0] or filter_qs %}
   {#- Columns: which list-view columns are shown (books-page.js). List
       view on wider screens only, in place of the cover size. -#}
   <details class="action-item view-options-dropdown columns-dropdown" id="columns-dropdown">
@@ -90,6 +269,12 @@
       <button type="button" class="columns-reset">{{ _('Reset columns') }}</button>
     </div>
   </details>
+{% endif %}
+</div>
+</div>
+<div class="action-bar-group action-group-center"></div>
+<div class="action-bar-group action-group-right">
+{% if entries[0] or filter_qs %}
   {#- Shown while books are selected in the list view (books-page.js). -#}
   <div class="sort-button selection-pill" id="selection-pill" hidden
        data-label-one="{{ _('1 selected') }}" data-label-many="{{ _('%(count)s selected', count='{n}') }}">
@@ -99,9 +284,15 @@
     </button>
   </div>
 {% endif %}
-{% endblock %}
-
-{% block action_bar %}
+{% if entries[0] or filter_qs %}
+  <div class="action-item search-form">
+    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="#581C1C" viewBox="0 0 256 256"><path d="M229.66,218.34l-50.07-50.06a88.11,88.11,0,1,0-11.31,11.31l50.06,50.07a8,8,0,0,0,11.32-11.32ZM40,112a72,72,0,1,1,72,72A72.08,72.08,0,0,1,40,112Z"></path></svg>
+    <input type="text" class="search-input" id="live-search" placeholder="Search..." autocomplete="off" aria-label="{{ _('Search books') }}">
+    <button type="button" id="search-close-btn" class="search-close-btn" aria-label="Close search">
+      <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="#581C1C" viewBox="0 0 256 256"><path d="M205.66,194.34a8,8,0,0,1-11.32,11.32L128,139.31,61.66,205.66a8,8,0,0,1-11.32-11.32L116.69,128,50.34,61.66A8,8,0,0,1,61.66,50.34L128,116.69l66.34-66.35a8,8,0,0,1,11.32,11.32L139.31,128Z"></path></svg>
+    </button>
+  </div>
+{% endif %}
 {% if current_user.role_upload() and g.allow_upload %}
   {#- Upload button + queue (static/js/upload-queue.js). The button always
       opens this popover: with nothing uploaded yet it shows the allowed
@@ -171,24 +362,98 @@
     </div>
   </details>
 {% endif %}
+{% if not g.get('setup_mode') and (current_user.is_authenticated or g.allow_anonymous) %}<details class="user-popover" id="mobile-user-popover">
+      <summary class="sort-button icon-pill profile-btn" aria-label="{{ _('Account') }}">
+         {#- Two icons: the original while scrolled, the other only at the very top (style.css). -#}
+         <svg class="profile-icon profile-icon-scrolled" xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="#581C1C" viewBox="0 0 256 256" aria-hidden="true"><path d="M128,26A102,102,0,1,0,230,128,102.12,102.12,0,0,0,128,26ZM71.44,198a66,66,0,0,1,113.12,0,89.8,89.8,0,0,1-113.12,0ZM94,120a34,34,0,1,1,34,34A34,34,0,0,1,94,120Zm99.51,69.64a77.53,77.53,0,0,0-40-31.38,46,46,0,1,0-51,0,77.53,77.53,0,0,0-40,31.38,90,90,0,1,1,131,0Z"></path></svg>
+         <svg class="profile-icon profile-icon-top" xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="#581C1C" viewBox="0 0 256 256" aria-hidden="true"><path d="M128,24A104,104,0,1,0,232,128,104.11,104.11,0,0,0,128,24ZM74.08,197.5a64,64,0,0,1,107.84,0,87.83,87.83,0,0,1-107.84,0ZM96,120a32,32,0,1,1,32,32A32,32,0,0,1,96,120Zm97.76,66.41a79.66,79.66,0,0,0-36.06-28.75,48,48,0,1,0-59.4,0,79.66,79.66,0,0,0-36.06,28.75,88,88,0,1,1,131.52,0Z"></path></svg>
+      </summary>
+      <div class="user-popover-menu">
+        <div class="user-popover-arrow"></div>
+        <div class="up-view">
+        <div class="up-identity">
+          <h3 class="up-name">{{ current_user.name }}</h3>
+          {% if not current_user.is_anonymous and current_user.email %}<div class="up-email">{{ current_user.email }}</div>{% endif %}
+        </div>
+        <div class="form-group themes" id="primary-theme-picker">
+          <div class="theme-swatches">
+            <div class="view-toggle dark-mode-toggle-row" id="dark-mode-toggle-row" role="group" aria-label="{{ _('Theme') }}">
+              <div class="dark-mode-toggle-thumb"></div>
+              <button type="button" class="view-toggle-btn" id="light-mode-btn" aria-label="{{ _('Light mode') }}" aria-pressed="true" onclick="setDarkMode(false)">
+                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="currentColor" viewBox="0 0 256 256"><path d="M120,40V32a8,8,0,0,1,16,0v8a8,8,0,0,1-16,0Zm72,88a64,64,0,1,1-64-64A64.07,64.07,0,0,1,192,128Zm-16,0a48,48,0,1,0-48,48A48.05,48.05,0,0,0,176,128ZM58.34,69.66A8,8,0,0,0,69.66,58.34l-8-8A8,8,0,0,0,50.34,61.66Zm0,116.68-8,8a8,8,0,0,0,11.32,11.32l8-8a8,8,0,0,0-11.32-11.32ZM192,72a8,8,0,0,0,5.66-2.34l8-8a8,8,0,0,0-11.32-11.32l-8,8A8,8,0,0,0,192,72Zm5.66,114.34a8,8,0,0,0-11.32,11.32l8,8a8,8,0,0,0,11.32-11.32ZM40,120H32a8,8,0,0,0,0,16h8a8,8,0,0,0,0-16Zm88,88a8,8,0,0,0-8,8v8a8,8,0,0,0,16,0v-8A8,8,0,0,0,128,208Zm96-88h-8a8,8,0,0,0,0,16h8a8,8,0,0,0,0-16Z"></path></svg>
+              </button>
+              <button type="button" class="view-toggle-btn" id="dark-mode-btn" aria-label="{{ _('Dark mode') }}" aria-pressed="false" onclick="setDarkMode(true)">
+                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="currentColor" viewBox="0 0 256 256"><path d="M233.54,142.23a8,8,0,0,0-8-2,88.08,88.08,0,0,1-109.8-109.8,8,8,0,0,0-10-10,104.84,104.84,0,0,0-52.91,37A104,104,0,0,0,136,224a103.09,103.09,0,0,0,62.52-20.88,104.84,104.84,0,0,0,37-52.91A8,8,0,0,0,233.54,142.23ZM188.9,190.34A88,88,0,0,1,65.66,67.11a89,89,0,0,1,31.4-26A106,106,0,0,0,96,56,104.11,104.11,0,0,0,200,160a106,106,0,0,0,14.92-1.06A89,89,0,0,1,188.9,190.34Z"></path></svg>
+              </button>
+            </div>
+            <button type="button" class="theme-swatch primary-swatch active" data-color-light="#F94C4C" data-color-dark="#290808" style="--swatch-light:#F94C4C; --swatch-dark:#290808;" onclick="selectPrimaryColor(this)" title="Red"></button>
+            <button type="button" class="theme-swatch primary-swatch" data-color-light="#fad5ad" data-color-dark="#2c1a08" style="--swatch-light:#fad5ad; --swatch-dark:#2c1a08;" onclick="selectPrimaryColor(this)" title="Orange"></button>
+            <button type="button" class="theme-swatch primary-swatch" data-color-light="#346447" data-color-dark="#091c12" style="--swatch-light:#346447; --swatch-dark:#091c12;" onclick="selectPrimaryColor(this)" title="Green"></button>
+            <button type="button" class="theme-swatch primary-swatch" data-color-light="#6e9eeb" data-color-dark="#00102c" style="--swatch-light:#6e9eeb; --swatch-dark:#00102c;" onclick="selectPrimaryColor(this)" title="Blue"></button>
+            <button type="button" class="theme-swatch primary-swatch" data-color-light="#9B6BB5" data-color-dark="#1f0f2d" style="--swatch-light:#9B6BB5; --swatch-dark:#1f0f2d;" onclick="selectPrimaryColor(this)" title="Purple"></button>
+            <button type="button" class="theme-swatch primary-swatch" data-color-light="#ffbbdd" data-color-dark="#2a0417" style="--swatch-light:#ffbbdd; --swatch-dark:#2a0417;" onclick="selectPrimaryColor(this)" title="Pink"></button>
+          </div>
+        </div>
+        <div class="user-popover-divider"></div>
+        {% if current_user.is_anonymous %}
+        <button class="user-popup-button" onclick="window.location.href='{{url_for('web.login')}}'">
+          <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="#000000" viewBox="0 0 256 256"><path d="M141.66,133.66l-40,40a8,8,0,0,1-11.32-11.32L116.69,136H24a8,8,0,0,1,0-16h92.69L90.34,93.66a8,8,0,0,1,11.32-11.32l40,40A8,8,0,0,1,141.66,133.66ZM192,32H136a8,8,0,0,0,0,16h56V208H136a8,8,0,0,0,0,16h56a16,16,0,0,0,16-16V48A16,16,0,0,0,192,32Z"></path></svg>
+          Sign In
+        </button>
+        {% if config.config_public_reg %}
+        <button class="user-popup-button" onclick="window.location.href='{{url_for('web.register')}}'">
+          <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="#000000" viewBox="0 0 256 256"><path d="M256,136a8,8,0,0,1-8,8H232v16a8,8,0,0,1-16,0V144H200a8,8,0,0,1,0-16h16V112a8,8,0,0,1,16,0v16h16A8,8,0,0,1,256,136Zm-57.87,58.85a8,8,0,0,1-12.26,10.3C165.75,181.19,138.09,168,108,168s-57.75,13.19-77.87,37.15a8,8,0,0,1-12.25-10.3A109.21,109.21,0,0,1,56,161.06a68,68,0,1,1,104,0A109.21,109.21,0,0,1,198.13,194.85ZM108,152a52,52,0,1,0-52-52A52.06,52.06,0,0,0,108,152Z"></path></svg>
+          Sign Up
+        </button>
+        {% endif %}
+        {% else %}
+        <button type="button" class="user-popup-button up-edit-open" data-profile-url="{{url_for('web.profile')}}">
+          <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="#000000" viewBox="0 0 256 256"><path d="M230.92,212c-15.23-26.33-38.7-45.21-66.09-54.16a72,72,0,1,0-73.66,0C63.78,166.78,40.31,185.66,25.08,212a8,8,0,1,0,13.85,8c18.84-32.56,52.14-52,89.07-52s70.23,19.44,89.07,52a8,8,0,1,0,13.85-8ZM72,96a56,56,0,1,1,56,56A56.06,56.06,0,0,1,72,96Z"></path></svg>
+          Edit Profile
+        </button>
+        {% endif %}
+        {% if current_user.role_admin() %}
+        <button class="user-popup-button" data-admin-url="{{url_for('admin.admin')}}" onclick="navigateToAdmin()">
+          <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="#000000" viewBox="0 0 256 256"><path d="M232,120H215.63a87.27,87.27,0,0,0-7.74-28.88l14.18-8.19a8,8,0,0,0-8-13.86l-14.2,8.2a88.78,88.78,0,0,0-21.14-21.14l8.2-14.2a8,8,0,0,0-13.86-8l-8.19,14.18A87.27,87.27,0,0,0,136,40.37V24a8,8,0,0,0-16,0V40.37a87.27,87.27,0,0,0-28.88,7.74L82.93,33.93a8,8,0,0,0-13.86,8l8.2,14.2A88.78,88.78,0,0,0,56.13,77.27l-14.2-8.2a8,8,0,0,0-8,13.86l14.18,8.19A87.27,87.27,0,0,0,40.37,120H24a8,8,0,0,0,0,16H40.37a87.27,87.27,0,0,0,7.74,28.88l-14.18,8.19a8,8,0,0,0,4,14.93,7.92,7.92,0,0,0,4-1.07l14.2-8.2a88.78,88.78,0,0,0,21.14,21.14l-8.2,14.2a8,8,0,0,0,13.86,8l8.19-14.18A87.27,87.27,0,0,0,120,215.63V232a8,8,0,0,0,16,0V215.63a87.27,87.27,0,0,0,28.88-7.74l8.19,14.18a8,8,0,0,0,13.86-8l-8.2-14.2a88.78,88.78,0,0,0,21.14-21.14l14.2,8.2A8,8,0,0,0,225,184a8,8,0,0,0-2.92-10.93l-14.18-8.19A87.27,87.27,0,0,0,215.63,136H232a8,8,0,0,0,0-16ZM128,56a72.08,72.08,0,0,1,71.54,64H132.62L99.16,62.05A71.58,71.58,0,0,1,128,56ZM56,128A72,72,0,0,1,85.31,70.06L118.76,128,85.31,185.94A72,72,0,0,1,56,128Zm72,72A71.58,71.58,0,0,1,99.16,194L132.62,136h66.92A72.08,72.08,0,0,1,128,200Z"></path></svg>
+          Settings
+        </button>
+        {% endif %}
+        {% if not current_user.is_anonymous %}
+        <button class="user-popup-button" onclick="window.location.href='{{url_for('web.logout')}}'">
+            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="#000000" viewBox="0 0 256 256"><path d="M120,216a8,8,0,0,1-8,8H48a8,8,0,0,1-8-8V40a8,8,0,0,1,8-8h64a8,8,0,0,1,0,16H56V208h56A8,8,0,0,1,120,216Zm109.66-93.66-40-40a8,8,0,0,0-11.32,11.32L204.69,120H112a8,8,0,0,0,0,16h92.69l-26.35,26.34a8,8,0,0,0,11.32,11.32l40-40A8,8,0,0,0,229.66,122.34Z"></path></svg>
+            Sign Out
+        </button>
+        {% endif %}
+        </div>
+        {% if not current_user.is_anonymous %}
+        {#- Filled with profile_edit.html by profile-popover.js on "Edit Profile". -#}
+        <div class="up-edit" data-src="{{ url_for('web.profile') }}" data-error-label="{{ _("Couldn't load your profile") }}"></div>
+        {% endif %}
+      </div>
+    </details>{% endif %}
+</div>
 {% endblock %}
 
-{% block search_control %}
-{% if entries[0] or filter_qs %}
-  <div class="action-item search-form">
-    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="#581C1C" viewBox="0 0 256 256"><path d="M229.66,218.34l-50.07-50.06a88.11,88.11,0,1,0-11.31,11.31l50.06,50.07a8,8,0,0,0,11.32-11.32ZM40,112a72,72,0,1,1,72,72A72.08,72.08,0,0,1,40,112Z"></path></svg>
-    <input type="text" class="search-input" id="live-search" placeholder="Search..." autocomplete="off" aria-label="{{ _('Search books') }}">
-    <button type="button" id="search-close-btn" class="search-close-btn" aria-label="Close search">
-      <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="#581C1C" viewBox="0 0 256 256"><path d="M205.66,194.34a8,8,0,0,1-11.32,11.32L128,139.31,61.66,205.66a8,8,0,0,1-11.32-11.32L116.69,128,50.34,61.66A8,8,0,0,1,61.66,50.34L128,116.69l66.34-66.35a8,8,0,0,1,11.32,11.32L139.31,128Z"></path></svg>
-    </button>
-  </div>
-{% endif %}
-{% endblock %}
 
 {% block body %}
 
 
 <div class="main-content">
+{% if entries[0] or filter_qs %}
+  {#- "Showing X of Y Books" + Remove Filters. books-page.js refreshes the
+      text after each filter/search fetch and shows the button only while
+      something is applied. -#}
+  <div class="books-status books-status-float" id="books-status">
+    <span class="books-status-label" id="books-status-label">{{ filter_label or '' }}</span>
+    {%- set shown_count = pagination.total_count if pagination else 0 %}
+    {%- set total_count = library_total if library_total is defined else shown_count %}
+    <span class="books-status-text" id="books-status-text">{{ _('Showing %(shown)s of %(total)s Books', shown=shown_count, total=total_count) }}</span>
+    <button type="button" class="books-status-clear" id="books-status-clear" hidden>
+      <span>{{ _('Remove Filters') }}</span>
+      <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" viewBox="0 0 256 256" aria-hidden="true"><path d="M222,128a94,94,0,0,1-92.74,94H128a93.43,93.43,0,0,1-64.5-25.65,6,6,0,1,1,8.24-8.72A82,82,0,1,0,70,70l-.19.19L39.44,98H72a6,6,0,0,1,0,12H24a6,6,0,0,1-6-6V56a6,6,0,0,1,12,0V90.34L61.63,61.4A94,94,0,0,1,222,128Z"></path></svg>
+    </button>
+  </div>
+{% endif %}
 
 <div class="books-grid"
   {% if pagination %}
@@ -246,7 +511,7 @@
       </label>
       {{ image.book_cover(entry.Books) }}
       {% if pct %}
-      <div class="book-progress-track"><div class="book-progress-fill" style="width: {{ pct }}%;"></div></div>
+      <div class="book-progress-track{% if pct >= 95 %} is-finished{% endif %}"><div class="book-progress-fill" style="width: {{ pct }}%;"></div></div>
       {% endif %}
       {#- List view cells, one per column in books_columns.html (data-col
           says which; hidden columns are hidden by books-page.js). -#}

@@ -1,11 +1,13 @@
 (function() {
-  var csrf = (document.querySelector('input[name="csrf_token"]') || {}).value || '';
   var Popovers = window.Popovers;
+  var csrf = '';
   var active = null;
 
-  function open(el, rect) {
+  // `source` is the button that was clicked: popovers it sits inside (the
+  // filter popover) stay open.
+  function open(el, rect, source) {
     close();
-    Popovers.closeAll();
+    Popovers.closeAll(null, source);
     el.style.position = 'fixed';
     el.style.top = (rect.bottom + 4) + 'px';
     el.style.left = rect.left + 'px';
@@ -19,8 +21,6 @@
     Popovers.hideOverlay();
   }
 
-  Popovers.register(close);
-
   function post(url, data, ok, fail) {
     var fd = new FormData();
     fd.append('csrf_token', csrf);
@@ -30,6 +30,19 @@
         return r.json().then(function(j) { (!r.ok || j.error) ? fail(j.error || 'Failed') : ok(j); });
       }).catch(function() { fail('Failed'); });
   }
+
+  // Everything below binds to the filter popover's markup, which lives in the
+  // action bar. In-app navigation replaces the action bar's HTML (layout.html,
+  // applyPageChrome), so this runs again afterwards (window.initFilterBar);
+  // otherwise the show-more links, the + and the shelf menus go dead.
+  function init() {
+  csrf = (document.querySelector('input[name="csrf_token"]') || {}).value || '';
+  close();
+  // Menus and the shelf form get moved to <body> below; drop the ones left
+  // over from the previous action bar.
+  document.querySelectorAll('body > .shelf-menu-popover, body > #sidebar-create-shelf-popover').forEach(function(el) {
+    el.remove();
+  });
 
   // Show more / less
   document.querySelectorAll('.filter-show-more').forEach(function(btn) {
@@ -81,7 +94,7 @@
     createBtn.addEventListener('click', function(e) {
       e.preventDefault(); e.stopPropagation();
       reset();
-      open(form, createBtn.getBoundingClientRect());
+      open(form, createBtn.getBoundingClientRect(), createBtn);
       nameEl.focus();
     });
   }
@@ -112,7 +125,7 @@
     menuBtn.addEventListener('click', function(e) {
       e.preventDefault(); e.stopPropagation();
       var r = menuBtn.getBoundingClientRect();
-      open(popover, { bottom: r.bottom - 4, left: r.right - 120 });
+      open(popover, { bottom: r.bottom - 4, left: r.right - 120 }, menuBtn);
     });
 
     if (editBtn) editBtn.addEventListener('click', function(e) {
@@ -139,7 +152,7 @@
         }, showError);
       };
 
-      open(form, menuBtn.getBoundingClientRect());
+      open(form, menuBtn.getBoundingClientRect(), menuBtn);
       nameEl.focus();
     });
 
@@ -173,4 +186,9 @@
       };
     });
   });
+  }
+
+  Popovers.register(close);
+  window.initFilterBar = init;
+  init();
 })();

@@ -197,6 +197,18 @@
       </div>
     </div>
     {% endif %}
+
+    {% if entry.read_percent %}
+    {#- Furthest progress in any format; 95%+ counts as finished, like the
+        check on the cover. -#}
+    <div class="bp-chip-row bp-progress{% if entry.read_percent >= 95 %} is-finished{% endif %}">
+      <span class="book-detail-shelves-label">{{ _('Progress') }}</span>
+      <div class="bp-progress-line">
+        <div class="bp-progress-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ entry.read_percent|round|int }}"><div class="bp-progress-fill" style="width: {{ entry.read_percent|round(1) }}%;"></div></div>
+        <span class="bp-progress-text">{% if entry.read_percent >= 95 %}{{ _('Finished') }}{% else %}{{ entry.read_percent|round|int }}%{% endif %}</span>
+      </div>
+    </div>
+    {% endif %}
   </div>
 
     {#- Primary actions: Read (ebook formats) and Listen/Continue (audio

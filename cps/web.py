@@ -773,8 +773,14 @@ def books(page):
             title = _("Audiobooks") if booktype_vals[0] == 'audio' else _("Text Books")
         elif query:
             title = _("Search: %(term)s", term=query)
+    library_total = calibre_db.session.query(db.Books).filter(calibre_db.common_filters()).count()
     return render_title_template('index.html', random=randm, entries=entries, pagination=pagination,
                                  title=title, page="newest", order=order[1], filter_qs=filter_qs,
+                                 library_total=library_total,
+                                 # Single applied filter: its name, shown next to the count (same
+                                 # text as the page title, e.g. "Author: Le Guin").
+                                 filter_label=title if active_dims == 1 and title != _("Books") else '',
+                                 filters_active=active_dims > 0,
                                  progress=progress, last_read=last_read, language_names=language_names)
 
 # ################################### Download/Send ##################################################################
@@ -1434,6 +1440,17 @@ def show_book(book_id):
         for data in entry.data:
             if data.format.lower() in entry.reader_list:
                 entry.reader_list_sizes[data.format.lower()] = data.uncompressed_size
+
+        # The user's progress through the book: the furthest of its formats
+        # (reading or listening), shown in the popover. None until started.
+        entry.read_percent = None
+        if not current_user.is_anonymous:
+            best = (ub.session.query(func.max(ub.ReadingProgress.percent))
+                    .filter(and_(ub.ReadingProgress.user_id == int(current_user.id),
+                                 ub.ReadingProgress.book_id == book_id))
+                    .scalar())
+            if best:
+                entry.read_percent = max(0, min(100, float(best)))
 
         entry.audio_entries = []
         for media_format in entry.data:

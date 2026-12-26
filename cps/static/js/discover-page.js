@@ -34,48 +34,27 @@ window.initDiscoverPage = function() {
     };
   })();
 
-  // --- App-wide backdrop ---
-  // A single blurred backdrop behind the whole page, set once from the
-  // first row's (the hero/Spotlight section's) current book and left
-  // alone — it deliberately does NOT track scrolling through the hero
-  // carousel or the rows below. It used to follow whichever book was
-  // nearest the viewport center as you scrolled, but that read as the
-  // whole page's background restlessly changing underneath you rather
-  // than a calm, ambient backdrop.
-  var appWrapper = document.querySelector('.app-wrapper');
-  var appBackdrop = null;
-  if (appWrapper) {
-    appBackdrop = document.createElement('div');
-    appBackdrop.className = 'discover-app-backdrop';
-    appWrapper.insertBefore(appBackdrop, appWrapper.firstChild);
-  }
-
-  // Waits for the image to actually be loaded (or already cached) before
-  // applying it, so the backdrop div doesn't end up with a
-  // background-image the browser hasn't fetched yet and paint as nothing.
-  function setBackdropImage(cssUrl) {
-    if (!appBackdrop || !cssUrl) return;
-    var match = /url\(["']?([^"')]+)["']?\)/.exec(cssUrl);
-    var rawUrl = match ? match[1] : null;
-
-    function apply() {
-      appBackdrop.style.backgroundImage = cssUrl;
-      appBackdrop.style.opacity = 1;
+  // --- Covers fade in as they load ---
+  // Same approach as the books grid (books-page.js): .fade-covers hides
+  // covers (style.css) and each image gets .img-in once it has loaded.
+  (function() {
+    var root = document.querySelector('.discover-page');
+    if (!root) return;
+    // Only during the app's first load (see books-page.js).
+    if (document.readyState === 'complete') return;
+    function reveal(img) { img.classList.add('img-in'); }
+    function check(node) {
+      var imgs = node.tagName === 'IMG' ? [node] : node.querySelectorAll ? node.querySelectorAll('img') : [];
+      for (var i = 0; i < imgs.length; i++) {
+        if (imgs[i].complete && imgs[i].naturalWidth) reveal(imgs[i]);
+      }
     }
-
-    if (!rawUrl) { apply(); return; }
-    var img = new Image();
-    var done = false;
-    function finish() {
-      if (done) return;
-      done = true;
-      apply();
-    }
-    img.onload = finish;
-    img.onerror = finish;
-    img.src = rawUrl;
-    if (img.complete) finish();
-  }
+    root.addEventListener('load', function(e) {
+      if (e.target && e.target.tagName === 'IMG') reveal(e.target);
+    }, true);
+    check(root);
+    root.classList.add('fade-covers');
+  })();
 
   // --- Hero slider (Spotlight) ---
   var heroCleanup = null;
@@ -85,28 +64,6 @@ window.initDiscoverPage = function() {
     var track = hero.querySelector('.discover-hero-track');
     var slides = hero.querySelectorAll('.discover-hero-slide');
     if (!track || !slides.length) return;
-
-    function slideImg(i) {
-      var slideBackdrop = slides[i] && slides[i].querySelector('.discover-hero-backdrop');
-      return slideBackdrop ? slideBackdrop.style.backgroundImage : '';
-    }
-    function slideImgUrl(i) {
-      var match = /url\(["']?([^"')]+)["']?\)/.exec(slideImg(i) || '');
-      return match ? match[1] : null;
-    }
-
-    // Fire-and-forget preload for every slide so filter:blur()+
-    // transform:scale() never has to wait on a fetch/decode once a card
-    // becomes active. setBackdropImage's own load-check is what guarantees
-    // correctness even if a slide hasn't finished preloading yet; this is
-    // just a head start.
-    slides.forEach(function(slide, i) {
-      var url = slideImgUrl(i);
-      if (url) {
-        var preload = new Image();
-        preload.src = url;
-      }
-    });
 
     var current = 0;
 
@@ -147,8 +104,7 @@ window.initDiscoverPage = function() {
     // closest card changes — while the scroll/snap is still moving, not
     // after it settles. scrollend is a cheap correctness backstop for
     // browsers that support it, not what drives the visible update. This
-    // only moves the active-card highlight now — the app-wide backdrop is
-    // set once below and doesn't follow the carousel.
+    // only moves the active-card highlight now.
     function updateActiveFromScroll() {
       var trackRect = track.getBoundingClientRect();
       var trackCenter = trackRect.left + trackRect.width / 2;
@@ -180,7 +136,6 @@ window.initDiscoverPage = function() {
     if (supportsScrollend) track.addEventListener('scrollend', updateActiveFromScroll);
 
     setActiveSlide(0);
-    setBackdropImage(slideImg(0));
 
     heroCleanup = function() {
       track.removeEventListener('scroll', onHeroTrackScroll);
@@ -193,7 +148,6 @@ window.initDiscoverPage = function() {
   return function destroyDiscoverPage() {
     if (popoverCleanup) popoverCleanup();
     if (heroCleanup) heroCleanup();
-    if (appBackdrop) appBackdrop.remove();
     documentListeners.forEach(function(entry) {
       document.removeEventListener(entry.event, entry.handler);
     });

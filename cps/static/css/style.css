@@ -30,6 +30,12 @@
     --primary-hover: color-mix(in srgb, var(--primary) 85%, black);
     --danger-red: #e53535;
 
+    /* Shadows: three tiers (plus covers), all soft. Use these, don't invent new ones. */
+    --shadow-pill: 0 0 4px -1px rgba(0, 0, 0, 0.1);              /* floating buttons, pills, the navbar */
+    --shadow-popover: 0 2px 8px -2px rgba(0, 0, 0, 0.16);        /* popovers, menus, toasts */
+    --shadow-modal: 0 8px 24px -6px rgba(0, 0, 0, 0.2);          /* dialogs, panels, the audio player */
+    --shadow-cover: 0 6px 16px -6px rgba(0, 0, 0, 0.25);         /* book covers lifted off the page */
+
     /* dark mode: brand surfaces (nav, popovers, cards, dialogs, admin) */
     --surface-rgb: 255, 255, 255;   /* glass panels via rgba(var(--surface-rgb), X); solid "pages" via rgb(var(--surface-rgb)) */
     --text: #581C1C;                /* dominant text-on-surface */
@@ -69,7 +75,7 @@
    over it regardless of specificity, so these rules recolor icons with
    zero template edits. fill="currentColor" icons need no rule. */
 [data-theme="dark"] svg[fill="#000000"] { fill: #fff; }
-[data-theme="dark"] svg[fill="#581C1C"] { fill: var(--text); }
+svg[fill="#581C1C"] { fill: var(--text); }   /* maroon icons follow the theme ink (and dark mode) */
 [data-theme="dark"] svg[fill="#999"]    { fill: var(--neutral-text-muted); }
 
 h2, h3, h4, p {
@@ -230,27 +236,6 @@ body {
     display: contents;
 }
 
-.discover-app-backdrop {
-    position: absolute;
-    /* inset/scale are larger than the 10px border they need to bleed into
-       (matching .app-wrapper's border-width) — background-size:cover only
-       scales the image up as far as needed to just barely cover the box, so
-       with a tight margin the blur has no "real" pixel data left to sample
-       near the edges and fades to reveal the frame's own red background
-       instead. The extra overshoot here gives it real image to blur with
-       all the way out. */
-    inset: -60px;
-    z-index: -1;
-    background-size: cover;
-    background-position: center;
-    filter: blur(60px) brightness(0.6) saturate(1.2);
-    transform: scale(1.5);
-    opacity: 0;
-    pointer-events: none;
-    will-change: opacity;
-    transition: opacity 0.7s ease;
-}
-
 #page-scripts {
     display: none;
 }
@@ -270,7 +255,7 @@ body {
     flex-shrink: 0;
     background: rgba(var(--surface-rgb), 0.7);
     backdrop-filter: blur(5px);
-    box-shadow: 0 0 5px -1px rgba(0, 0, 0, 0.15);
+    box-shadow: var(--shadow-pill);
     z-index: 45;
     padding: 0px;
 }
@@ -336,8 +321,16 @@ body {
    action bar, which reuses .nav-button but sits inline with the search bar
    at its own, much smaller, icon-only size. */
 .navigation-items .nav-button {
-    width: 58px;
-    padding: 8px 5px;
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+    width: auto;
+    min-width: 58px;
+    padding: 8px 16px 8px 12px;
+}
+.navigation-items .nav-button .nav-button-text {
+    margin-top: 0;
+    min-width: 0;
 }
 
 #nav-search-toggle {
@@ -362,7 +355,7 @@ body {
     width: 0;
     height: 0;
     border-radius: 999px;
-    background-color: rgba(240, 70, 70, .9);
+    background-color: var(--accent);
     transition: left 0.25s ease, top 0.25s ease, width 0.25s ease, height 0.25s ease, opacity 0.25s ease;
     opacity: 0;
     pointer-events: none;
@@ -391,11 +384,18 @@ body {
    descendant is targeted directly. */
 .nav-button.active .nav-button-icon svg,
 .nav-button.active .nav-button-icon svg * {
-    fill: white;
+    fill: var(--accent-ink);
+    /* A slightly heavier icon without a second set of artwork: the outline
+       icons are filled shapes, so a stroke in the same color thickens them
+       (about 16 -> 20 units of line weight, regular toward bold). */
+    stroke: var(--accent-ink);
+    stroke-width: 4px;
+    stroke-linejoin: round;
 }
 
 .nav-button.active .nav-button-text {
-    color: white;
+    color: var(--accent-ink);
+    font-weight: 700;
 }
 
 .navigation-items {
@@ -421,7 +421,7 @@ body {
     backdrop-filter: blur(10px);
     border-radius:10px;
     border-color: var(--text);
-    box-shadow: -1px 2px 10px #00000033;
+    box-shadow: var(--shadow-popover);
     z-index: 51;
 }
 
@@ -946,7 +946,7 @@ details[open] .user-popover-menu {
     backdrop-filter: blur(20px);
     border-radius: 10px;
     padding: 16px;
-    box-shadow: -1px 2px 10px #00000033;
+    box-shadow: var(--shadow-popover);
     display: flex;
     flex-direction: column;
     gap: 8px;
@@ -1168,6 +1168,22 @@ details[open] .filter-options-popover {
     display: none;
 }
 
+/* The bar spans the full width: let clicks fall through the empty space
+   between controls to the covers beneath; the controls themselves (and
+   everything inside them) stay clickable. */
+.action-bar * {
+    pointer-events: auto;
+}
+
+.action-bar,
+.action-bar-group,
+.action-group-left,
+.action-group-center,
+.action-group-right,
+.action-cluster {
+    pointer-events: none;
+}
+
 .action-bar-group {
     display: flex;
     align-items: center;
@@ -1259,24 +1275,25 @@ details[open] .filter-options-popover {
     color: var(--text);
     backdrop-filter: blur(5px);
     cursor:pointer;
-    box-shadow: 0 0 5px -1px rgba(0, 0, 0, 0.15);
+    box-shadow: var(--shadow-pill);
 }
 
 /* The Sort pill's arrow is its own little button: clicking it reverses
    the order (books-page.js). currentColor keeps the hover tint right on
    the frosted pill and on the clear at-top bar alike. */
 .sort-dir-toggle {
-    display: inline-block;
-    min-width: 1.4em;
-    margin: -2px -2px -2px -7px;
-    padding: 2px 3px;
-    border-radius: 9999px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 6px 8px 6px 12px;
     text-align: center;
+    /* hairline divider between the two halves, like the book popover's ⋯ | × */
+    border-right: 1px solid color-mix(in srgb, currentColor 18%, transparent);
     transition: background-color 0.15s;
 }
 
 .sort-dir-toggle:hover {
-    background-color: color-mix(in srgb, currentColor 16%, transparent);
+    background-color: color-mix(in srgb, currentColor 12%, transparent);
 }
 
 .sort-dir-toggle:focus-visible {
@@ -1320,7 +1337,7 @@ summary {
     border-radius: 9999px;
     padding: 4px 10px;
     backdrop-filter: blur(5px);
-    box-shadow: 0 0 5px -1px rgba(0, 0, 0, 0.15);
+    box-shadow: var(--shadow-pill);
 }
 
 .search-input {
@@ -1455,7 +1472,7 @@ summary {
     backdrop-filter: blur(20px);
     border-radius: 10px;
     padding: 8px;
-    box-shadow: -1px 2px 10px #00000033;
+    box-shadow: var(--shadow-popover);
     display: flex;
     flex-direction: column;
     gap: 2px;
@@ -1515,7 +1532,7 @@ details[open] .sort-popover {
     backdrop-filter: blur(20px);
     border-radius: 10px;
     padding: 12px;
-    box-shadow: -1px 2px 10px #00000033;
+    box-shadow: var(--shadow-popover);
     display: flex;
     flex-direction: column;
     gap: 14px;
@@ -1657,7 +1674,7 @@ details[open] .view-options-popover {
     background-color: rgba(var(--surface-rgb), 0.7);
     backdrop-filter: blur(20px);
     border-radius: 10px;
-    box-shadow: -1px 2px 10px #00000033;
+    box-shadow: var(--shadow-popover);
     z-index: 20;
     color: var(--text);
 }
@@ -1930,7 +1947,7 @@ details[open] .upload-popover {
    take the theme's contrast ink — white, or dark text on the light
    swatches where white wouldn't be legible (updateChromeInk in
    layout.html sets data-chrome-ink). books-page.js toggles .at-top. */
-:root { --chrome-ink: #ffffff; }
+:root { --chrome-ink: #ffffff; --accent: #f21a1a; --accent-ink: #fff; }
 [data-chrome-ink="dark"] { --chrome-ink: var(--text); }
 [data-theme="dark"] { --chrome-ink: #ffffff; }
 
@@ -2034,21 +2051,62 @@ details[open] .upload-popover {
 }
 
 .book-progress-track {
+    /* Covers the whole cover, clipped to its rounded corners, so the bar
+       runs along the bottom edge and follows the curve. A soft dark fade
+       behind it keeps it visible on pale covers. */
     position: absolute;
-    left: 10px;
-    right: 10px;
-    bottom: 10px;
-    height: 5px;
-    border-radius: 4px;
-    background: rgba(var(--surface-rgb), 0.35);
+    inset: 0;
+    border-radius: 15px;
     overflow: hidden;
     pointer-events: none;
+    background: linear-gradient(to top, rgba(0, 0, 0, 0.35), transparent 28px);
+}
+
+.book-progress-track::before {   /* the unfilled part */
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 5px;
+    background: rgba(255, 255, 255, 0.35);
 }
 
 .book-progress-fill {
-    height: 100%;
-    border-radius: 4px;
-    background: #3B82F6;
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    height: 5px;
+    border-radius: 0 3px 3px 0;
+    background: var(--accent);
+}
+
+/* Finished books (the app counts 95%+ as read): no bar, a check badge. */
+.book-progress-track.is-finished {
+    background: none;
+}
+
+.book-progress-track.is-finished::before,
+.book-progress-track.is-finished .book-progress-fill {
+    display: none;
+}
+
+.book-progress-track.is-finished::after {
+    content: '';
+    position: absolute;
+    right: 8px;
+    bottom: 8px;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256' fill='white'%3E%3Cpath d='M229.66,77.66l-128,128a8,8,0,0,1-11.32,0l-56-56a8,8,0,0,1,11.32-11.32L96,188.69,218.34,66.34a8,8,0,0,1,11.32,11.32Z'/%3E%3C/svg%3E") center / 14px no-repeat;
+    box-shadow: var(--shadow-pill);
+}
+
+/* A block, not inline: an inline image leaves a few pixels of line gap
+   under it, which pushed the progress bar below the cover's bottom edge. */
+.books-grid:not(.view-list) .book-cover img {
+    display: block;
 }
 
 .book-cover img {
@@ -2058,11 +2116,56 @@ details[open] .upload-popover {
     border-radius: 15px; 
 }
 
+/* Covers fade in as they load (books-page.js / discover-page.js add .fade-covers to the page's root,
+   then .img-in to each image once it has loaded). Covers that fail to load
+   switch to the fallback instead and are never hidden. */
+.fade-covers :is(.book-cover, .discover-hero-cover, .discover-mini-hero-cover) img:not(.img-in) {
+    opacity: 0;
+}
+
+.fade-covers :is(.book-cover, .discover-hero-cover, .discover-mini-hero-cover) img.img-in {
+    animation: cover-fade-in 0.4s ease backwards;
+}
+
+/* The progress bar rides along with its cover: hidden while the image is
+   still loading, then fading in with it (or with the generated cover when
+   the image failed). */
+.fade-covers .book-cover:has(> img:not(.img-in):not([style*="none"])) .book-progress-track {
+    opacity: 0;
+}
+
+.fade-covers .book-cover:has(> img.img-in) .book-progress-track,
+.fade-covers .book-cover:has(> .book-cover-fallback[style*="flex"]) .book-progress-track {
+    animation: cover-fade-in 0.4s ease backwards;
+}
+
+/* The generated title-and-author cover (shown when an image fails to load)
+   fades in the same way the moment it appears, instead of popping in. */
+.fade-covers :is(.book-cover, .discover-hero-cover, .discover-mini-hero-cover) .book-cover-fallback {
+    animation: cover-fade-in 0.4s ease backwards;
+}
+
+@keyframes cover-fade-in {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .fade-covers :is(.book-cover, .discover-hero-cover, .discover-mini-hero-cover) img.img-in { animation: none; }
+    .fade-covers :is(.book-cover, .discover-hero-cover, .discover-mini-hero-cover) .book-cover-fallback { animation: none; }
+    .fade-covers .book-cover .book-progress-track { animation: none; }
+}
+
 .book-cover-fallback {
     width: 100%;
     aspect-ratio: 2 / 3;
     border-radius: 15px;
-    background: linear-gradient(135deg, #581C1C, #8A5353);
+    /* The theme's accent, darkened so the white title always reads: a deep
+       shade to a slightly lighter, softer one (the old maroon pair, in the
+       theme's hue). Same in light and dark mode, like --accent itself. */
+    background: linear-gradient(135deg,
+        color-mix(in oklab, var(--accent) 52%, #000),
+        color-mix(in oklab, var(--accent) 40%, #6a6a6a));
     display: flex;
     flex-direction: column;
     justify-content: center;
@@ -2105,7 +2208,7 @@ details[open] .upload-popover {
     backdrop-filter: blur(5px);
     border-radius: 9999px;
     padding: 3px;
-    box-shadow: 0 0 5px -1px rgba(0, 0, 0, 0.15);
+    box-shadow: var(--shadow-pill);
 }
 
 .view-toggle-btn {
@@ -2176,9 +2279,32 @@ details[open] .upload-popover {
 /* At the top it sits clear on the theme color like the other buttons:
    the thumb in the contrast ink, the chosen icon cut out of it. */
 .action-bar.at-top #books-view-toggle {
+    /* A short outlined pill with the (taller) chosen-view circle overlapping
+       it: --vt-pill is the outline's height, --vt-btn the circle's. */
+    --vt-btn: calc(1lh + 12px);
+    --vt-pill: calc(1lh + 4px);
+    /* Distance between the two icons' centers; the circle is wider than
+       this, so the pill gets side padding to keep it centered on the icon. */
+    --vt-step: calc(1lh + 8px);
+    gap: 0;
+    padding: 0 calc((var(--vt-btn) - var(--vt-step)) / 2);
+    height: var(--vt-pill);
     background-color: transparent;
-    box-shadow: none;
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--chrome-ink) 60%, transparent);
     backdrop-filter: none;
+}
+
+.action-bar.at-top #books-view-toggle::before {
+    top: calc((var(--vt-pill) - var(--vt-btn)) / 2);
+    left: 0;
+}
+
+.action-bar.at-top #books-view-toggle[data-view="list"]::before {
+    transform: translateX(var(--vt-step));
+}
+
+.action-bar.at-top #books-view-toggle .view-toggle-btn {
+    width: var(--vt-step);
 }
 
 .action-bar.at-top #books-view-toggle::before {
@@ -2321,6 +2447,20 @@ details[open] .upload-popover {
 
 .cover-size-control svg {
     flex-shrink: 0;
+}
+
+.cover-size-step {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px;
+    border: none;
+    background: none;
+    color: inherit;
+    cursor: pointer;
+}
+
+.cover-size-step:hover {
+    opacity: 0.7;
 }
 
 .cover-size-control .cover-size-slider {
@@ -2617,7 +2757,7 @@ body.col-resizing * {
 .discover-section-title {
     font-size: large;
     font-weight: 600;
-    color: white;
+    color: var(--chrome-ink);
     margin: 0;
 }
 
@@ -2653,7 +2793,7 @@ body.col-resizing * {
     position: relative;
     flex: 0 0 60vw;
     border-radius: 20px;
-    border: 1px solid rgba(255, 255, 255, 0.3);
+    border: 1px solid color-mix(in srgb, var(--chrome-ink) 30%, transparent);
     overflow: hidden;
     cursor: pointer;
     opacity: 0.5;
@@ -2665,21 +2805,6 @@ body.col-resizing * {
     opacity: 1;
     transform: scale(1);
     cursor: default;
-}
-
-.discover-hero-backdrop {
-    /* Fully transparent — the app-wide backdrop (.discover-app-backdrop)
-       already provides the blurred background everywhere, including behind
-       the hero. This element is kept (not removed) purely because
-       discover-page.js reads its inline background-image per slide to
-       drive that app-wide backdrop. */
-    position: absolute;
-    inset: 0;
-    opacity: 0;
-    background-size: cover;
-    background-position: center;
-    filter: blur(40px) brightness(0.55) saturate(1.2);
-    transform: scale(1.15);
 }
 
 .discover-hero-content {
@@ -2704,18 +2829,18 @@ body.col-resizing * {
     aspect-ratio: 2 / 3;
     object-fit: cover;
     border-radius: 15px;
-    box-shadow: -1px 4px 20px rgba(0, 0, 0, 0.4);
+    box-shadow: var(--shadow-cover);
 }
 
 .discover-hero-info {
-    color: white;
+    color: var(--chrome-ink);
     min-width: 0;
 }
 
 .discover-hero-title {
     font-size: xx-large;
     font-weight: 700;
-    color: white;
+    color: var(--chrome-ink);
     margin: 0;
     display: -webkit-box;
     -webkit-line-clamp: 2;
@@ -2727,7 +2852,7 @@ body.col-resizing * {
 .discover-hero-author {
     font-size: large;
     font-weight: 400;
-    color: white;
+    color: var(--chrome-ink);
     opacity: 0.85;
     margin: 4px 0 0;
 }
@@ -2755,14 +2880,14 @@ body.col-resizing * {
 
 .discover-hero-progress-label {
     font-size: small;
-    color: white;
+    color: var(--chrome-ink);
     opacity: 0.85;
     white-space: nowrap;
 }
 
 .discover-hero-description {
     max-width: 48ch;
-    color: white;
+    color: var(--chrome-ink);
     opacity: 0.9;
     font-size: medium;
     display: -webkit-box;
@@ -2780,7 +2905,7 @@ body.col-resizing * {
 }
 
 .discover-hero-actions .btn-secondary {
-    color: white;
+    color: var(--chrome-ink);
 }
 
 @media (max-width: 700px) {
@@ -2814,17 +2939,10 @@ body.col-resizing * {
 
 /* DISCOVER PAGE */
 
-/* Once the hero's blurred-cover backdrop fades out (scrolled past the
-   Spotlight section), the app frame's own background shows through — navy
-   here instead of the site-wide --primary red, scoped to Discover only. */
-body.discover .app-wrapper {
-    background-color: #161E3F;
-}
-
 .discover-page-title {
     font-size: 3rem;
     font-weight: 700;
-    color: white;
+    color: var(--chrome-ink);
     margin: 0;
     padding: 24px 0 0;
 }
@@ -2861,27 +2979,21 @@ body.discover .app-wrapper {
 .discover-row-title {
     font-size: large;
     font-weight: 600;
-    color: white;
+    color: var(--chrome-ink);
     margin: 0;
 }
 
 .discover-see-all {
     font-size: 0.85rem;
     font-weight: 500;
-    color: rgba(255, 255, 255, 0.7);
+    color: color-mix(in srgb, var(--chrome-ink) 70%, transparent);
     text-decoration: none;
     white-space: nowrap;
 }
 
 .discover-see-all:hover {
-    color: white;
+    color: var(--chrome-ink);
     text-decoration: underline;
-}
-
-.discover-row-featured {
-    background-color: #7A3350;
-    border-radius: 24px;
-    padding: 24px;
 }
 
 .discover-row-track {
@@ -2929,7 +3041,7 @@ body.discover .app-wrapper {
     flex: 0 0 496px;
     position: relative;
     border-radius: 16px;
-    border: 1px solid rgba(var(--surface-rgb), 0.3);
+    border: 1px solid color-mix(in srgb, var(--chrome-ink) 30%, transparent);
     overflow: hidden;
 }
 
@@ -2954,18 +3066,18 @@ body.discover .app-wrapper {
     aspect-ratio: 2 / 3;
     object-fit: cover;
     border-radius: 8px;
-    box-shadow: -1px 4px 20px rgba(0, 0, 0, 0.4);
+    box-shadow: var(--shadow-cover);
 }
 
 .discover-mini-hero-info {
-    color: white;
+    color: var(--chrome-ink);
     min-width: 0;
 }
 
 .discover-mini-hero-title {
     font-size: large;
     font-weight: 700;
-    color: white;
+    color: var(--chrome-ink);
     margin: 0;
     display: -webkit-box;
     -webkit-line-clamp: 2;
@@ -2977,13 +3089,13 @@ body.discover .app-wrapper {
 .discover-mini-hero-author {
     font-size: medium;
     font-weight: 400;
-    color: white;
+    color: var(--chrome-ink);
     opacity: 0.85;
     margin: 4px 0 0;
 }
 
 .discover-mini-hero-description {
-    color: white;
+    color: var(--chrome-ink);
     opacity: 0.9;
     font-size: small;
     display: -webkit-box;
@@ -3007,7 +3119,7 @@ body.discover .app-wrapper {
 }
 
 .discover-mini-hero-actions .btn-secondary {
-    color: white;
+    color: var(--text);
 }
 
 @media (max-width: 700px) {
@@ -3018,10 +3130,6 @@ body.discover .app-wrapper {
     .discover-row-track {
         --discover-card-size: 150px;
         padding: 4px 10px 12px 0;
-    }
-
-    .discover-row-featured {
-        padding: 16px;
     }
 
     .discover-mini-hero-slide.discover-card {
@@ -3073,7 +3181,7 @@ body.discover .app-wrapper {
     backdrop-filter: blur(12px);
     -webkit-backdrop-filter: blur(12px);
     border-radius: 14px;
-    box-shadow: -1px 2px 14px #00000033;
+    box-shadow: var(--shadow-modal);
     z-index: 100;
     color: var(--text);
 }
@@ -3253,7 +3361,7 @@ body.discover .app-wrapper {
                 width 0.22s cubic-bezier(0.2, 0.8, 0.2, 1), height 0.22s cubic-bezier(0.2, 0.8, 0.2, 1),
                 opacity 0.22s;
     overflow: hidden;
-    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+    box-shadow: var(--shadow-cover);
     cursor: zoom-out;
 }
 
@@ -3277,7 +3385,7 @@ body.discover .app-wrapper {
     z-index: 60;
     overflow: hidden;
     border-radius: 10px;
-    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+    box-shadow: var(--shadow-cover);
     animation: bp-side-in 0.18s cubic-bezier(0.2, 0.8, 0.2, 1);
     transition: opacity 0.22s;
 }
@@ -3597,6 +3705,35 @@ a.bp-series:hover {
 }
 
 /* Read / Listen actions pinned to the bottom of the popover */
+.bp-progress-line {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+}
+
+.bp-progress-bar {
+    flex: 1 1 auto;
+    max-width: 220px;
+    height: 6px;
+    border-radius: 3px;
+    overflow: hidden;
+    background: rgba(var(--border-tint-rgb), 0.15);
+}
+
+.bp-progress-fill {
+    height: 100%;
+    border-radius: 3px;
+    background: var(--accent);
+}
+
+.bp-progress-text {
+    font-size: 13px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    color: var(--text);
+}
+
 .bp-footer {
     flex-shrink: 0;
     display: flex;
@@ -4115,7 +4252,7 @@ body:has(.empty-state) .action-bar {
     backdrop-filter: blur(10px);
     border-radius: 10px;
     padding: 28px;
-    box-shadow: -1px 2px 10px rgba(0, 0, 0, 0.2);
+    box-shadow: var(--shadow-modal);
     color: var(--text);
 }
 
@@ -4133,7 +4270,7 @@ body:has(.empty-state) .action-bar {
     backdrop-filter: blur(10px);
     border-radius: 10px;
     padding: 28px;
-    box-shadow: -1px 2px 10px #00000033;
+    box-shadow: var(--shadow-popover);
     z-index: 100;
     color: var(--text);
 }
@@ -4216,7 +4353,7 @@ body:has(.empty-state) .action-bar {
     align-items: center;
     justify-content: center;
     gap: 8px;
-    box-shadow: 0 0 5px -1px rgba(0, 0, 0, 0.15);
+    box-shadow: var(--shadow-pill);
     z-index: 60;
     transition: background-color 0.2s, transform 0.2s;
 }
@@ -4335,7 +4472,7 @@ or design guidelines. I am in the process of updating them. */
     margin-top: 6px;
     background: rgb(var(--surface-rgb));
     border-radius: 12px;
-    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.12), 0 2px 8px rgba(0, 0, 0, 0.06);
+    box-shadow: var(--shadow-popover);
     padding: 6px;
     min-width: 220px;
     max-height: 280px;
@@ -4572,7 +4709,7 @@ body.register .action-bar {
     font-size: 14px;
     font-weight: 500;
     color: var(--text);
-    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.18);
+    box-shadow: var(--shadow-popover);
     border-left: 4px solid var(--text);
     animation: toast-in 0.25s ease forwards;
     white-space: nowrap;
@@ -4808,7 +4945,7 @@ body.register .action-bar {
     backdrop-filter: blur(10px);
     border-radius: 12px;
     padding: 6px;
-    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.05);
+    box-shadow: var(--shadow-popover);
     z-index: 50;
     display: flex;
     flex-direction: column;
@@ -5108,24 +5245,32 @@ a.book-detail-shelf-tag:hover,
 
 .shelf-menu-popover {
     z-index: 100;
-    background: rgb(var(--surface-rgb));
-    border-radius: 8px;
-    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
-    width: 120px;
-    padding: 4px 0;
+    width: 140px;
+    padding: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    box-sizing: border-box;
+    background-color: rgba(var(--surface-rgb), 0.7);
+    backdrop-filter: blur(20px);
+    border-radius: 10px;
+    box-shadow: var(--shadow-popover);
+    animation: pop-in 0.05s cubic-bezier(0.04, 0, 0.2, 1.25) forwards;
 }
 
 .shelf-menu-item {
-    display: block;
-    padding: 8px 14px;
-    font-size: 13px;
+    display: flex;
+    align-items: center;
+    padding: 5px 10px;
+    border-radius: 50px;
+    font-size: medium;
     cursor: pointer;
-    color: inherit;
+    color: var(--text);
     text-decoration: none;
 }
 
 .shelf-menu-item:hover {
-    background: rgba(0, 0, 0, .04);
+    background: rgba(var(--border-tint-rgb), 0.08);
 }
 
 .shelf-delete-btn:hover {
@@ -5162,9 +5307,12 @@ a.book-detail-shelf-tag:hover,
 }
 
 .create-shelf-input {
-    border: 1px solid rgba(0, 0, 0, .15);
-    border-radius: 6px;
-    padding: 8px 10px;
+    border: 1px solid rgba(var(--border-tint-rgb), 0.25);
+    border-radius: 8px;
+    background: rgba(var(--border-tint-rgb), 0.06);
+    color: var(--text);
+    padding: 7px 10px;
+    font: inherit;
     font-size: 13px;
     outline: none;
     width: 100%;
@@ -5172,7 +5320,7 @@ a.book-detail-shelf-tag:hover,
 }
 
 .create-shelf-input:focus {
-    border-color: rgba(var(--border-tint-rgb), .3);
+    border-color: var(--primary);
 }
 
 .create-shelf-error {
@@ -5194,11 +5342,13 @@ a.book-detail-shelf-tag:hover,
 
 .create-shelf-submit {
     background: var(--primary);
-    color: white;
+    color: var(--chrome-ink);
     border: none;
-    border-radius: 6px;
-    padding: 8px 14px;
+    border-radius: 9999px;
+    padding: 9px 14px;
+    font: inherit;
     font-size: 13px;
+    font-weight: 600;
     cursor: pointer;
     width: 100%;
 }
@@ -5212,10 +5362,13 @@ a.book-detail-shelf-tag:hover,
 .create-shelf-popover {
     position: fixed;
     z-index: 100;
-    background: rgb(var(--surface-rgb));
-    border-radius: 10px;
-    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
     min-width: 220px;
+    color: var(--text);
+    background-color: rgba(var(--surface-rgb), 0.7);
+    backdrop-filter: blur(20px);
+    border-radius: 10px;
+    box-shadow: var(--shadow-popover);
+    animation: pop-in 0.05s cubic-bezier(0.04, 0, 0.2, 1.25) forwards;
 }
 
 .shelf-add-dropdown .detail-action-popover {
@@ -5338,7 +5491,7 @@ textarea.book-edit-field {
     backdrop-filter: blur(10px);
     border-radius: 10px;
     padding: 4px;
-    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.1);
+    box-shadow: var(--shadow-popover);
     z-index: 50;
     max-height: 200px;
     overflow-y: auto;
@@ -6061,7 +6214,7 @@ select.setting-input {
     backdrop-filter: blur(10px);
     border-radius: 10px;
     padding: 28px;
-    box-shadow: -1px 2px 10px #00000033;
+    box-shadow: var(--shadow-modal);
     z-index: 100;
     color: var(--text);
 }
@@ -6605,11 +6758,11 @@ select.setting-input {
     width: 380px;
     max-width: calc(100vw - 2 * var(--ap-edge));
     box-sizing: border-box;
-    background: rgba(var(--surface-rgb), 0.9);
-    backdrop-filter: blur(14px);
-    -webkit-backdrop-filter: blur(14px);
-    border-radius: 16px;
-    box-shadow: 0 8px 30px rgba(0, 0, 0, 0.18), 0 0 0 1px rgba(var(--border-tint-rgb), 0.06);
+    background: rgba(var(--surface-rgb), 0.7);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border-radius: 14px;
+    box-shadow: var(--shadow-modal);
     color: var(--text);
     overflow: hidden;
     user-select: none;
@@ -6618,13 +6771,17 @@ select.setting-input {
     animation: ap-in 0.25s cubic-bezier(0.32, 0.72, 0, 1);
 }
 
+.audio-player {
+    cursor: pointer;
+}
+
 .audio-player[hidden] {
     display: none;
 }
 
 @keyframes ap-in {
-    from { opacity: 0; transform: translateY(16px) scale(0.97); }
-    to { opacity: 1; transform: none; }
+    from { opacity: 0; }
+    to { opacity: 1; }
 }
 
 /* Always the bottom-right corner. */
@@ -6698,8 +6855,8 @@ select.setting-input {
     cursor: pointer;
 }
 
-.ap-title:hover {
-    color: var(--primary);
+.ap-expanded .ap-title:hover {
+    text-decoration: underline;
 }
 
 .ap-author {
@@ -6748,12 +6905,13 @@ select.setting-input {
 .ap-play:hover {
     width: 40px;
     height: 40px;
-    background: var(--primary);
-    color: #fff;
+    background: var(--accent);
+    color: var(--accent-ink);
 }
 
 .ap-play:hover {
-    background: var(--primary-hover);
+    background: var(--accent);
+    filter: brightness(1.08);
 }
 
 .ap-icon-pause,
@@ -6771,7 +6929,7 @@ select.setting-input {
     inset: -3px;
     border-radius: 50%;
     border: 2px solid transparent;
-    border-top-color: var(--primary);
+    border-top-color: var(--accent);
     animation: ap-spin 0.8s linear infinite;
     pointer-events: none;
 }
@@ -6821,7 +6979,7 @@ select.setting-input {
     height: 4px;
     margin: 10px 0 6px;
     border-radius: 2px;
-    background: linear-gradient(to right, var(--primary) var(--ap-progress, 0%), rgba(var(--border-tint-rgb), 0.15) var(--ap-progress, 0%));
+    background: linear-gradient(to right, var(--accent) var(--ap-progress, 0%), rgba(var(--border-tint-rgb), 0.15) var(--ap-progress, 0%));
     outline: none;
     cursor: pointer;
     touch-action: none;
@@ -6833,7 +6991,7 @@ select.setting-input {
     height: 14px;
     border: none;
     border-radius: 50%;
-    background: var(--primary);
+    background: var(--accent);
 }
 
 .ap-seek::-moz-range-thumb {
@@ -6841,7 +6999,7 @@ select.setting-input {
     height: 14px;
     border: none;
     border-radius: 50%;
-    background: var(--primary);
+    background: var(--accent);
 }
 
 .ap-times {
@@ -6871,7 +7029,7 @@ select.setting-input {
 .ap-mini-progress-fill {
     width: 0;
     height: 100%;
-    background: var(--primary);
+    background: var(--accent);
 }
 
 /* Expanded: cover, title, scrubber, controls stacked as a card. */
@@ -6890,7 +7048,7 @@ select.setting-input {
     height: 225px;
     margin-top: 22px;
     border-radius: 10px;
-    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.22);
+    box-shadow: var(--shadow-cover);
 }
 
 .ap-expanded .ap-info {
@@ -6933,6 +7091,17 @@ select.setting-input {
 .ap-expanded .ap-play {
     width: 54px;
     height: 54px;
+}
+
+/* Compact bar: no window buttons (click the bar to expand; click the
+   expanded card to minimize; the expanded card has a close button). */
+.audio-player:not(.ap-expanded) .ap-window-btns {
+    display: none;
+}
+
+/* Expanded: click the card to minimize; only the close button remains. */
+.ap-expanded #ap-expand {
+    display: none;
 }
 
 .ap-expanded .ap-window-btns {
@@ -6990,7 +7159,7 @@ body.audio-player-br .fab-button {
     background: rgba(var(--surface-rgb), 0.97);
     backdrop-filter: blur(20px);
     border-radius: 28px;
-    box-shadow: 0 24px 80px rgba(0, 0, 0, 0.35);
+    box-shadow: var(--shadow-modal);
     overflow: hidden;
     animation: settings-panel-in 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
@@ -7308,7 +7477,7 @@ body.audio-player-br .fab-button {
 }
 
 /* ============================================================
-   DARK MODE EDGES
+   EDGES (both modes)
    In dark mode the theme colors are nearly black, so panels and buttons
    blur into the background and the theme all but disappears. Here they
    get an edge in the theme's light-mode color instead: --theme-light and
@@ -7326,29 +7495,35 @@ body.audio-player-br .fab-button {
     --edge-mix: 42%;
 }
 
-[data-theme="dark"] {
+:root {
     --edge-width: 1px;
+    /* Light mode: a lighter touch of the theme color, the same at every theme. */
+    --edge: color-mix(in srgb, var(--primary) 32%, transparent);
+    --edge-soft: color-mix(in srgb, var(--primary) 20%, transparent);
+}
+
+[data-theme="dark"] {
     --edge: color-mix(in srgb, var(--theme-light) var(--edge-mix), transparent);
     --edge-soft: color-mix(in srgb, var(--theme-light) calc(var(--edge-mix) * 0.6), transparent);
 }
 
 /* Panels and menus */
-[data-theme="dark"] #book-popover,
-[data-theme="dark"] .settings-panel,
-[data-theme="dark"] .audio-player,
-[data-theme="dark"] #navbar,
-[data-theme="dark"] .sort-popover,
-[data-theme="dark"] .filter-options-popover,
-[data-theme="dark"] .upload-popover,
-[data-theme="dark"] .view-options-popover,
-[data-theme="dark"] .user-popover-menu,
-[data-theme="dark"] .detail-icon-popover,
-[data-theme="dark"] .shelf-menu-popover,
-[data-theme="dark"] .create-shelf-popover,
-[data-theme="dark"] .dialog-box,
-[data-theme="dark"] .frosted-overlay,
-[data-theme="dark"] .gdrive-dialog,
-[data-theme="dark"] .sidebar-books.sidebar-open {
+#book-popover,
+.settings-panel,
+.audio-player,
+#navbar,
+.sort-popover,
+.filter-options-popover,
+.upload-popover,
+.view-options-popover,
+.user-popover-menu,
+.detail-icon-popover,
+.shelf-menu-popover,
+.create-shelf-popover,
+.dialog-box,
+.frosted-overlay,
+.gdrive-dialog,
+.sidebar-books.sidebar-open {
     outline: var(--edge-width) solid var(--edge);
     outline-offset: calc(var(--edge-width) * -1);
 }
@@ -7356,38 +7531,32 @@ body.audio-player-br .fab-button {
 /* Buttons: the action bar's pills once scrolled (at the very top they
    sit clear on the background, no pill to edge), the close button, and
    buttons filled with the near-black theme color. */
-[data-theme="dark"] .action-bar:not(.at-top) .sort-button,
-[data-theme="dark"] .action-bar:not(.at-top) .search-form,
-[data-theme="dark"] .action-bar:not(.at-top) #books-view-toggle,
-[data-theme="dark"] .page-close-btn,
-[data-theme="dark"] .btn-primary,
-[data-theme="dark"] .upload-choose {
+.action-bar:not(.at-top) .sort-button,
+.action-bar:not(.at-top) .search-form,
+.action-bar:not(.at-top) #books-view-toggle,
+.page-close-btn,
+.btn-primary,
+.upload-choose {
     outline: var(--edge-width) solid var(--edge);
     outline-offset: calc(var(--edge-width) * -1);
 }
 
 /* Already-outlined buttons switch their gray hairline to the edge color. */
-[data-theme="dark"] .bp-btn-outline {
+.bp-btn-outline {
     border-color: var(--edge);
 }
 
 /* The book popover's ×/⋯ pill and the settings window's close and back
    buttons: softer, they sit inside an edged panel already. */
-[data-theme="dark"] #popover-close,
-[data-theme="dark"] #book-popover .bp-menu > .detail-icon-btn,
-[data-theme="dark"] .settings-close,
-[data-theme="dark"] .settings-back {
+#popover-close,
+#book-popover .bp-menu > .detail-icon-btn,
+.settings-close,
+.settings-back {
     outline: var(--edge-width) solid var(--edge-soft);
     outline-offset: calc(var(--edge-width) * -1);
 }
 
-/* Highlights in the theme color: the active navbar item, the selected
-   settings section, and keyboard focus. */
-[data-theme="dark"] .nav-active-pill {
-    background-color: color-mix(in srgb, var(--theme-light) 28%, transparent);
-    box-shadow: inset 0 0 0 var(--edge-width) var(--edge);
-}
-
+/* Highlights in the theme color: the selected settings section, and keyboard focus. */
 [data-theme="dark"] .settings-panel .admin-section-link.is-active {
     background: color-mix(in srgb, var(--theme-light) 22%, transparent);
     color: var(--text);
@@ -7399,8 +7568,384 @@ body.audio-player-br .fab-button {
 }
 
 /* The edges above would otherwise replace these buttons' focus rings. */
-[data-theme="dark"] :is(.btn-primary, .upload-choose, .sort-button, .page-close-btn,
+:is(.btn-primary, .upload-choose, .sort-button, .page-close-btn,
     #popover-close, .detail-icon-btn, .settings-close, .settings-back):focus-visible {
     outline: 2px solid var(--theme-light);
     outline-offset: 2px;
+}
+
+/* "Showing X of Y Books" + Remove Filters in the action bar */
+.books-status {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 13px;
+    white-space: nowrap;
+}
+
+.books-status {
+    /* A deep shade of the accent color (the way --text is a deep shade of
+       the default red), a pale tint of it in dark mode. Follows the mode, not
+       the action bar's white/dark chrome ink. */
+    --status-ink: color-mix(in oklab, var(--primary) 35%, black);
+}
+[data-theme="dark"] .books-status {
+    --status-ink: color-mix(in oklab, var(--primary) 35%, white);
+}
+
+.books-status-text {
+    color: var(--status-ink);
+}
+
+.books-status-clear {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    background: none;
+    border: none;
+    padding: 2px 4px;
+    font: inherit;
+    color: var(--status-ink);
+    cursor: pointer;
+}
+
+.books-status-clear[hidden] {
+    display: none;
+}
+
+.books-status-clear:hover {
+    text-decoration: underline;
+}
+
+@media (max-width: 700px) {
+    .books-status {
+        display: none;
+    }
+}
+
+/* Books action bar: left | center | right, with the center group truly
+   centered whatever the side groups' widths. */
+.action-bar:has(.action-group-center) {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+}
+.action-bar .action-group-right {
+    justify-self: end;
+}
+
+/* List view sorts from its column headers, so the Sort menu steps aside. */
+body:has(.books-grid.view-list) .sort-dropdown {
+    display: none;
+}
+
+/* Left group: [filters + view toggle] then [sort / cover size / columns],
+   the latter set closer together since only the ones for the current view
+   mode show. */
+.action-cluster {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+.action-cluster-context {
+    gap: 12px;
+}
+
+/* More room between [filters + view toggle] and the view-mode options. */
+.action-bar .action-group-left {
+    gap: 32px;
+}
+.action-bar.at-top .action-group-left {
+    gap: 48px;
+}
+/* At the top the buttons lose their pills (and padding), so the clusters
+   need the wider spacing the groups get there. */
+.action-bar.at-top .action-cluster-nav {
+    gap: 12px;
+}
+.action-bar.at-top .action-cluster-context {
+    gap: 24px;
+}
+
+/* Scrolled to the very top: the first and last buttons sit flush with the
+   bar's edges, with a small 8px inset. */
+.action-bar {
+    transition: padding 0.2s;
+}
+.action-bar.at-top {
+    padding-left: 8px;
+    padding-right: 8px;
+}
+
+/* Name of the single applied filter, left of the count (like a tab title). */
+.books-status-label {
+    font-weight: 600;
+    color: var(--status-ink);
+}
+.books-status-label:empty {
+    display: none;
+}
+
+/* The status (count / filter name / Remove Filters / Pin View) is page
+   content, not action-bar chrome: it sits at the top of the scrolling area,
+   centered in the bar's row, and scrolls away with the books. */
+.main-content:has(> .books-status-float) {
+    position: relative;
+}
+.books-status-float {
+    position: absolute;
+    top: 10px;
+    left: 50%;
+    transform: translateX(-50%);
+    height: calc(1lh + 12px);
+    z-index: 11;
+}
+.books-status,
+.books-status * {
+    font-weight: 700;
+}
+.books-status-clear {
+    gap: 8px;
+}
+
+/* Same line box as the action bar's pills (they use the page font size), so
+   the status centers on the bar's row; the smaller text sits on the children. */
+.books-status-float {
+    font-size: inherit;
+}
+.books-status-float > * {
+    font-size: 13px;
+}
+
+/* Center on the action bar's row: the top 70px of the scrolling area is the
+   space the bar occupies (.main-content's top padding). */
+.books-status-float {
+    top: 0;
+    height: 70px;
+}
+
+/* At the very top the Sort button has no fill, but keeps an outline and its
+   divider so it still reads as a button (the icon-only buttons go bare). */
+.action-bar.at-top .sort-dropdown > summary.sort-button {
+    background-color: transparent;
+    backdrop-filter: none;
+    /* Bare on the theme color: ink, outline and divider all follow the
+       bar's contrast ink (white or dark, like the filter icon). */
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--chrome-ink) 60%, transparent);
+    color: var(--chrome-ink);
+    padding: 6px 14px;
+}
+.action-bar.at-top .sort-dropdown .sort-dir-toggle {
+    border-right-color: color-mix(in srgb, var(--chrome-ink) 60%, transparent);
+}
+.action-bar.at-top .sort-dropdown > summary.sort-button:hover {
+    background-color: transparent;
+    opacity: 0.75;
+}
+.action-bar.at-top .sort-dropdown .sort-popover {
+    left: 0;
+}
+/* The Sort button is a two-part pill: [arrow | name]. The arrow half reverses
+   the order, the name half opens the menu. The pill clips the halves'
+   hover tint to its rounded ends. */
+.sort-dropdown > summary.sort-button {
+    display: inline-flex;
+    align-items: stretch;
+    padding: 0;
+    overflow: hidden;
+}
+.sort-dropdown > summary.sort-button .sort-name {
+    display: inline-flex;
+    align-items: center;
+    padding: 6px 14px;
+}
+.sort-dropdown > summary.sort-button .sort-dir-toggle + .sort-name {
+    padding-left: 8px;
+}
+.sort-dropdown > summary.sort-button .sort-name:hover {
+    background-color: color-mix(in srgb, currentColor 8%, transparent);
+}
+/* Keep the pill's padding off at the top too (see the at-top override). */
+.action-bar.at-top .sort-dropdown > summary.sort-button {
+    padding: 0;
+}
+
+/* Scrolled (full button mode): the view toggle firms up on hover like the
+   other pills (.sort-button:hover). */
+.action-bar:not(.at-top) #books-view-toggle:hover {
+    background-color: rgba(var(--surface-rgb), 1);
+}
+
+
+#books-view-toggle {
+    cursor: pointer;
+}
+
+/* Account button: its original icon while scrolled, a different one at the
+   very top. */
+.action-bar.at-top .profile-icon-scrolled,
+.action-bar:not(.at-top) .profile-icon-top {
+    display: none;
+}
+
+/* ============================================================
+   ACTION BAR: scrolling to/from the very top
+   At the top the buttons drop their fills, shadows, outlines and ink
+   (.action-bar.at-top); every property involved eases instead of
+   snapping. Outlines can't animate from "none", so the pills carry a
+   transparent one all the time and only its color changes.
+   ============================================================ */
+.sort-button,
+.search-form,
+#books-view-toggle {
+    outline: var(--edge-width) solid transparent;
+    outline-offset: calc(var(--edge-width) * -1);
+}
+
+.sort-button,
+.search-form,
+.icon-pill,
+#books-view-toggle,
+#books-view-toggle .view-toggle-btn,
+#books-view-toggle::before,
+.sort-dir-toggle,
+.sort-name,
+.search-close-btn,
+.cover-size-control,
+.selection-pill {
+    transition: background-color 0.25s ease, box-shadow 0.25s ease,
+                outline-color 0.25s ease, border-color 0.25s ease,
+                color 0.25s ease, text-shadow 0.25s ease,
+                backdrop-filter 0.25s ease, -webkit-backdrop-filter 0.25s ease,
+                padding 0.25s ease, width 0.25s ease, opacity 0.15s;
+}
+
+/* The search field's own transitions (fade on expand) keep their timing;
+   the ink color eases along with them. */
+.search-form .search-input {
+    transition: opacity 0.15s, color 0.25s ease;
+}
+.search-form.search-expanded .search-input {
+    transition: opacity 0.2s 0.1s, color 0.25s ease;
+}
+
+#books-view-toggle::before {
+    transition: background-color 0.25s ease, transform 0.2s ease;
+}
+
+.sort-button svg,
+.search-form > svg,
+.search-close-btn svg,
+#mobile-user-popover > summary svg {
+    transition: fill 0.25s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .sort-button,
+    .search-form,
+    .icon-pill,
+    #books-view-toggle,
+    #books-view-toggle .view-toggle-btn,
+    .sort-dir-toggle,
+    .sort-button svg,
+    .search-form > svg {
+        transition: none;
+    }
+}
+
+/* The layout side of the same change: the gaps between buttons and groups,
+   the bar's side padding, and the view toggle's size all change at the top
+   too. They ease with the same duration and curve as the colors above so
+   nothing jumps first and the rest follows. */
+.action-bar {
+    transition: padding 0.25s ease;
+}
+
+.action-bar-group,
+.action-group-left,
+.action-group-right,
+.action-cluster {
+    transition: gap 0.25s ease;
+}
+
+#books-view-toggle {
+    transition: background-color 0.25s ease, box-shadow 0.25s ease,
+                outline-color 0.25s ease, backdrop-filter 0.25s ease,
+                -webkit-backdrop-filter 0.25s ease,
+                padding 0.25s ease, height 0.25s ease, gap 0.25s ease;
+}
+
+#books-view-toggle .view-toggle-btn {
+    transition: background-color 0.25s ease, color 0.25s ease, width 0.25s ease;
+}
+
+#books-view-toggle::before {
+    transition: background-color 0.25s ease, transform 0.25s ease,
+                top 0.25s ease, left 0.25s ease, width 0.25s ease, height 0.25s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .action-bar,
+    .action-bar-group,
+    .action-group-left,
+    .action-group-right,
+    .action-cluster,
+    #books-view-toggle,
+    #books-view-toggle .view-toggle-btn,
+    #books-view-toggle::before {
+        transition: none;
+    }
+}
+
+/* The action bar fades in when the app first loads (layout.html adds
+   html.intro for the first moments of a full page load). */
+@keyframes action-bar-intro {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
+html.intro .action-bar > * {
+    animation: action-bar-intro 0.5s ease 0.1s backwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    html.intro .action-bar > * { animation: none; }
+}
+
+/* The status line typing in (books-page.js adds .status-typing on page
+   entry): revealed left to right, one step per character. Clipping rather
+   than adding text keeps the line's width, and so its centering, fixed. */
+@keyframes status-type {
+    from { clip-path: inset(0 100% 0 0); }
+    to { clip-path: inset(0 0 0 0); }
+}
+
+.status-typing {
+    animation: status-type var(--type-ms, 0.2s) steps(var(--type-n, 20), end) var(--type-delay, 0s) backwards;
+}
+
+/* The rest of the app-load sequence (html.intro, see layout.html): the
+   navbar after the action bar, then a restored audio player. The player
+   keeps its normal entrance animation (same name) with a later start, so
+   nothing replays when html.intro is removed. */
+@keyframes navbar-intro {
+    from { opacity: 0; transform: translateX(-50%) translateY(8px); }
+    to { opacity: 1; transform: translateX(-50%); }
+}
+
+html.intro #navbar {
+    animation: navbar-intro 0.5s ease 0.25s backwards;
+}
+
+html.intro .audio-player {
+    animation-duration: 0.5s;
+    animation-delay: 0.4s;
+    animation-fill-mode: backwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    html.intro #navbar { animation: none; }
+    /* Same animation name, effectively instant, so it doesn't restart when
+       html.intro goes away. */
+    html.intro .audio-player { animation-duration: 0.001s; animation-delay: 0s; }
 }

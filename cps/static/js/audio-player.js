@@ -53,6 +53,14 @@
   var lastSync = 0;
   var lastSyncedPos = -1;
   var openedReported = false;   // see reportOpened()
+  var syncDirty = false;        // last server sync failed; resend when we can
+  var wantPlay = false;         // the user's intent: playing, not paused
+  var retries = 0;              // connection recovery attempts so far
+  var resumePos = 0;            // where to pick up again after a drop
+  var retryTimer = null;
+  var stallTimer = null;
+  var RETRY_DELAYS = [2000, 5000, 10000, 20000];
+  var STALL_MS = 12000;         // buffering this long counts as a dropped connection
 
   // --- small helpers ---
   function store(key, value) {
@@ -137,8 +145,18 @@
       return;
     }
     var opts = { method: 'POST', keepalive: true, headers: { 'X-CSRFToken': token } };
-    fetch(bmUrl, Object.assign({ body: bm }, opts)).catch(function() {});
-    if (pr) fetch(prUrl, Object.assign({ body: pr }, opts)).catch(function() {});
+    // A failed sync (offline, server hiccup) is remembered and resent later:
+    // clearing lastSyncedPos stops the "position hasn't moved" check from
+    // skipping the next attempt.
+    var failed = function() { syncDirty = true; lastSyncedPos = -1; };
+    var send = function(url, body) {
+      fetch(url, Object.assign({ body: body }, opts))
+        .then(function(r) { if (!r.ok) failed(); })
+        .catch(failed);
+    };
+    syncDirty = false;
+    send(bmUrl, bm);
+    if (pr) send(prUrl, pr);
   }
 
   // Playing a book counts as opening it, for the "Recently Read" sort.
@@ -214,7 +232,9 @@
     };
     store(KEY_CURRENT, track);
     lastSyncedPos = -1;
+    syncDirty = false;
     openedReported = false;
+    resetRecovery();
 
     // Resume point: the server's saved position for signed-in users (it's
     // synced on every pause and on page hide, so it's current across
@@ -249,6 +269,7 @@
   }
 
   function doPlay() {
+    wantPlay = true;
     root.classList.add('ap-loading');
     var p = audio.play();
     if (p && p.catch) {
@@ -293,6 +314,8 @@
       saveLocal();
       syncServer();
     }
+    wantPlay = false;
+    resetRecovery();
     audio.removeAttribute('src');
     audio.load();
     track = null;
@@ -310,13 +333,28 @@
       audio.currentTime = Math.min(pendingSeek, Math.max(0, audio.duration - 1));
     }
     pendingSeek = null;
+    recovered();
     renderTime();
   });
-  audio.addEventListener('playing', function() { root.classList.remove('ap-loading'); reportOpened(); render(); emit(); });
-  audio.addEventListener('waiting', function() { root.classList.add('ap-loading'); });
-  audio.addEventListener('canplay', function() { root.classList.remove('ap-loading'); });
+  audio.addEventListener('playing', function() {
+    root.classList.remove('ap-loading');
+    recovered();
+    reportOpened(); render(); emit();
+  });
+  audio.addEventListener('waiting', function() {
+    root.classList.add('ap-loading');
+    // Buffering that doesn't end is a dropped connection.
+    clearTimeout(stallTimer);
+    stallTimer = setTimeout(function() {
+      if (wantPlay && !audio.paused && !retryTimer) recover();
+    }, STALL_MS);
+  });
+  audio.addEventListener('canplay', function() { root.classList.remove('ap-loading'); clearTimeout(stallTimer); });
   audio.addEventListener('play', function() { render(); emit(); });
   audio.addEventListener('pause', function() {
+    // (load() empties the element: readyState 0 isn't a user pause)
+    if (!retryTimer && audio.readyState > 0) wantPlay = false;
+    clearTimeout(stallTimer);
     root.classList.remove('ap-loading');
     render();
     emit();
@@ -324,6 +362,7 @@
     syncServer();
   });
   audio.addEventListener('ended', function() {
+    wantPlay = false;
     render();
     emit();
     saveLocal();
@@ -345,11 +384,77 @@
   audio.addEventListener('ratechange', renderSpeed);
   audio.addEventListener('error', function() {
     if (!track || !audio.getAttribute('src')) return;
-    root.classList.remove('ap-loading');
+    // A file the browser can't decode won't fix itself; anything else
+    // (network drop, server hiccup) is worth another try.
+    var code = audio.error && audio.error.code;
+    if (code !== 3 && retries < RETRY_DELAYS.length) { recover(); return; }
+    failPermanently();
+  });
+
+  function failPermanently() {
+    clearTimeout(retryTimer);
+    retryTimer = null;
+    clearTimeout(stallTimer);
+    wantPlay = false;
+    root.classList.remove('ap-loading', 'ap-reconnecting');
     root.classList.add('ap-error');
     els.author.textContent = root.dataset.errorLabel || "Couldn't load this audio file";
     render();
     emit();
+  }
+
+  // --- connection recovery ---
+  // When the connection drops (the audio element errors out, or buffering
+  // stalls for STALL_MS), reload the file, seek back to where it was and
+  // carry on if it was playing: a few tries with growing waits, also
+  // retrying at once when the browser reports it's back online. Only after
+  // that does the player show its permanent error.
+  function recover() {
+    if (!track) return;
+    clearTimeout(stallTimer);
+    if (retries >= RETRY_DELAYS.length) { failPermanently(); return; }
+    if (retries === 0) resumePos = audio.currentTime || pendingSeek || resumePos || 0;
+    var delay = RETRY_DELAYS[retries];
+    retries++;
+    saveLocal();
+    root.classList.add('ap-loading', 'ap-reconnecting');
+    root.classList.remove('ap-error');
+    els.author.textContent = root.dataset.reconnectLabel || 'Reconnecting\u2026';
+    clearTimeout(retryTimer);
+    retryTimer = setTimeout(retryNow, delay);
+  }
+
+  function retryNow() {
+    clearTimeout(retryTimer);
+    retryTimer = null;
+    if (!track) return;
+    pendingSeek = resumePos > 0 ? resumePos : null;
+    audio.src = track.src;
+    audio.load();
+    if (wantPlay) doPlay();
+  }
+
+  // Back to normal: forget the failed attempts, restore the author line.
+  function recovered() {
+    if (!retries && !root.classList.contains('ap-reconnecting')) return;
+    retries = 0;
+    resumePos = 0;
+    root.classList.remove('ap-reconnecting', 'ap-error');
+    if (track) els.author.textContent = track.author;
+  }
+
+  function resetRecovery() {
+    clearTimeout(retryTimer);
+    clearTimeout(stallTimer);
+    retryTimer = null;
+    retries = 0;
+    resumePos = 0;
+    root.classList.remove('ap-reconnecting');
+  }
+
+  window.addEventListener('online', function() {
+    if (retryTimer) retryNow();            // don't wait out the delay
+    if (syncDirty) syncServer();           // resend a missed position
   });
 
   // Save on the way out (tab close, full page navigation, mobile app switch).
@@ -379,7 +484,37 @@
     renderTime();
   });
 
+  // Expanding/minimizing animates the card's size between the two layouts
+  // (it's anchored bottom-right, so it grows up and to the left) while the
+  // contents fade in. The layouts themselves differ too much to transition
+  // with CSS alone, so the size is measured before and after and animated.
+  var sizeAnim = null;
+  function animateResize(change) {
+    var canAnimate = root.animate && !(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    if (sizeAnim) { sizeAnim.cancel(); sizeAnim = null; }
+    if (!canAnimate || root.hidden) { change(); return; }
+    var from = root.getBoundingClientRect();
+    change();
+    var to = root.getBoundingClientRect();
+    if (Math.abs(from.width - to.width) < 1 && Math.abs(from.height - to.height) < 1) return;
+    var opts = { duration: 260, easing: 'cubic-bezier(0.32, 0.72, 0, 1)' };
+    sizeAnim = root.animate([
+      { width: from.width + 'px', height: from.height + 'px' },
+      { width: to.width + 'px', height: to.height + 'px' }
+    ], opts);
+    var done = function() { sizeAnim = null; };
+    sizeAnim.onfinish = done;
+    sizeAnim.oncancel = done;
+    root.querySelectorAll('.ap-cover, .ap-info, .ap-controls, .ap-window-btns, .ap-timeline').forEach(function(el) {
+      el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, delay: 60, easing: 'ease-out', fill: 'backwards' });
+    });
+  }
+
   function setExpanded(expanded) {
+    animateResize(function() { applyExpanded(expanded); });
+  }
+
+  function applyExpanded(expanded) {
     root.classList.toggle('ap-expanded', expanded);
     els.expand.setAttribute('aria-label', expanded ? els.expand.dataset.labelCollapse : els.expand.dataset.labelExpand);
     els.coverBtn.setAttribute('aria-label', expanded ? els.expand.dataset.labelCollapse : els.expand.dataset.labelExpand);
@@ -390,9 +525,49 @@
     setExpanded(!root.classList.contains('ap-expanded'));
   });
 
-  els.title.addEventListener('click', function() {
+  // Clicking the player anywhere but a control toggles it: expands the
+  // compact bar, minimizes the expanded card. (The title is a control only
+  // when expanded.) A drag that starts on a control (the seek bar) and ends
+  // elsewhere doesn't count.
+  var pressedControl = false;
+  function controlAt(target) {
+    var control = target.closest('button, input, select, a');
+    return control && !(control === els.title && !root.classList.contains('ap-expanded'));
+  }
+  root.addEventListener('pointerdown', function(e) { pressedControl = !!controlAt(e.target); });
+  root.addEventListener('click', function(e) {
+    if (controlAt(e.target) || pressedControl) { pressedControl = false; return; }
+    setExpanded(!root.classList.contains('ap-expanded'));
+  });
+
+  // The title shows the book in the library, as if its cover was clicked
+  // in the books grid. If the cover isn't there (a filter hides it, or it's
+  // further down than has loaded) the popover opens on its own instead.
+  els.title.addEventListener('click', function(e) {
+    // Compact bar: the title is just part of the bar; the click bubbles up
+    // and expands the player.
+    if (!root.classList.contains('ap-expanded')) return;
+    e.stopPropagation();
     if (!track || !window.BookPopover) return;
-    window.BookPopover.open(track.bookId);
+    var id = String(track.bookId);
+    var find = function() {
+      return document.querySelector('.books-grid .book-cover[data-book-id="' + id + '"]');
+    };
+    var fallback = function() { window.BookPopover.open(id); };
+    var show = function(cover) {
+      if (!window.BookPopover.isOpenFor(cover)) cover.click();
+    };
+    var onBooks = !!document.querySelector('.books-grid') && !document.body.classList.contains('advsearch');
+    var cover = find();
+    if (cover) { show(cover); return; }
+    if (onBooks || typeof window.navigateToBooks !== 'function') { fallback(); return; }
+    window.navigateToBooks();
+    var tries = 0;
+    var timer = setInterval(function() {
+      var c = find();
+      if (c) { clearInterval(timer); show(c); }
+      else if (++tries > 40) { clearInterval(timer); fallback(); }
+    }, 100);
   });
 
   if ('mediaSession' in navigator) {
