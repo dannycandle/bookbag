@@ -292,12 +292,8 @@ def _column_sort(sort_param):
                                   db.Tags.id == db.books_tags_link.c.tag,
                                   db.books_tags_link.c.book == db.Books.id),
     }
-    # Text columns sort az/za, numbers asc/desc ("seriesasc" is taken: the
-    # older by-series-index sort).
-    numeric = ('rating', 'size')
     for key, value in keys.items():
-        suffixes = (('asc', False), ('desc', True)) if key in numeric else (('az', False), ('za', True))
-        for suffix, descending in suffixes:
+        for suffix, descending in (('az', False), ('za', True), ('asc', False), ('desc', True)):
             if sort_param == key + suffix:
                 col = value()
                 order = [col.desc().nullslast() if descending else col.asc().nullslast()]
