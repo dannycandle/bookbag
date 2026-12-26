@@ -29,9 +29,14 @@
           }
         } catch (e) {}
         try {
-          var isDark = localStorage.getItem('bookbag.theme.mode') === 'dark';
-          var light = localStorage.getItem('bookbag.theme.primaryColorLight');
-          var dark = localStorage.getItem('bookbag.theme.primaryColorDark');
+          // The log in / register screens are always light: their card and
+          // form colors aren't built for dark mode, and nobody's chosen a theme
+          // there yet anyway.
+          // They also keep the default red theme, whatever color was picked.
+          window.BOOKBAG_AUTH_PAGE = {{ 'true' if page in ('login', 'register') else 'false' }};
+          var isDark = !window.BOOKBAG_AUTH_PAGE && localStorage.getItem('bookbag.theme.mode') === 'dark';
+          var light = window.BOOKBAG_AUTH_PAGE ? null : localStorage.getItem('bookbag.theme.primaryColorLight');
+          var dark = window.BOOKBAG_AUTH_PAGE ? null : localStorage.getItem('bookbag.theme.primaryColorDark');
           var c = isDark ? (dark || light) : light;
           if (c) document.documentElement.style.setProperty('--primary', c);
           if (isDark) document.documentElement.setAttribute('data-theme', 'dark');
@@ -72,7 +77,7 @@
           // from the theme's light-mode color so both modes agree.
           var hueRgb = rgb;
           try {
-            var lc = /^#([0-9a-f]{6})$/i.exec(localStorage.getItem('bookbag.theme.primaryColorLight') || '');
+            var lc = /^#([0-9a-f]{6})$/i.exec((window.BOOKBAG_AUTH_PAGE ? '' : localStorage.getItem('bookbag.theme.primaryColorLight')) || '');
             if (lc) hueRgb = [0, 2, 4].map(function(i) { return parseInt(lc[1].substr(i, 2), 16); });
           } catch (e) {}
           (function() {
@@ -147,7 +152,7 @@
       window.updateThemeEdge = function() {
         try {
           var root = document.documentElement;
-          var c = localStorage.getItem('bookbag.theme.primaryColorLight') || '#F94C4C';
+          var c = (window.BOOKBAG_AUTH_PAGE ? null : localStorage.getItem('bookbag.theme.primaryColorLight')) || '#F94C4C';
           var m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(c);
           if (!m) return;
           var h = m[1].length === 3 ? m[1].replace(/./g, '$&$&') : m[1];
