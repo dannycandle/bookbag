@@ -320,7 +320,7 @@ window.initBooksPage = function() {
       emptyShelfDialog.addEventListener('click', function(e) {
         if (e.target === emptyShelfDialog) hideEmptyShelfDialog();
       });
-      document.addEventListener('keydown', function(e) {
+      addDocListener('keydown', function(e) {
         if (e.key === 'Escape' && emptyShelfDialog.style.display !== 'none') hideEmptyShelfDialog();
       });
     }
@@ -1175,7 +1175,7 @@ window.initBooksPage = function() {
   }
 
   // --- Cleanup function (called before AJAX page swap) ---
-  return function destroyBooksPage() {
+  var destroyBooksPage = function destroyBooksPage() {
     // Remove document-level listeners
     documentListeners.forEach(function(entry) {
       document.removeEventListener(entry.event, entry.handler, entry.capture);
@@ -1190,4 +1190,20 @@ window.initBooksPage = function() {
 
     if (window.BookPopover) window.BookPopover.close();
   };
+
+  // Leaving for Explore keeps this page alive (hidden) so coming back is
+  // instant: its document-level listeners are switched off meanwhile and
+  // back on when it returns (see slideToPage in layout.html).
+  destroyBooksPage.suspend = function() {
+    documentListeners.forEach(function(entry) {
+      document.removeEventListener(entry.event, entry.handler, entry.capture);
+    });
+    if (window.BookPopover) window.BookPopover.close();
+  };
+  destroyBooksPage.resume = function() {
+    documentListeners.forEach(function(entry) {
+      document.addEventListener(entry.event, entry.handler, entry.capture);
+    });
+  };
+  return destroyBooksPage;
 };

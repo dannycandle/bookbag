@@ -145,7 +145,7 @@ window.initDiscoverPage = function() {
     };
   })();
 
-  return function destroyDiscoverPage() {
+  var destroyDiscoverPage = function destroyDiscoverPage() {
     if (popoverCleanup) popoverCleanup();
     if (heroCleanup) heroCleanup();
     documentListeners.forEach(function(entry) {
@@ -153,4 +153,18 @@ window.initDiscoverPage = function() {
     });
     documentListeners = [];
   };
+
+  // Kept alive (hidden) while on another page; see books-page.js.
+  destroyDiscoverPage.suspend = function() {
+    documentListeners.forEach(function(entry) {
+      document.removeEventListener(entry.event, entry.handler);
+    });
+    if (window.BookPopover) window.BookPopover.close();
+  };
+  destroyDiscoverPage.resume = function() {
+    documentListeners.forEach(function(entry) {
+      document.addEventListener(entry.event, entry.handler);
+    });
+  };
+  return destroyDiscoverPage;
 };

@@ -19,6 +19,7 @@
 #  along with this program. If not, see <http://www.gnu.org/licenses/>.
 
 import os
+import re
 import json
 import mimetypes
 import random
@@ -370,6 +371,61 @@ def books_list(sort_param, page):
                                                             db.Series)
     return render_title_template('index.html', random=random, entries=entries, pagination=pagination,
                                  title=_("Books"), page="newest", order=order[1])
+
+
+# --- Installable web app (PWA) ---
+# The manifest and service worker are served by routes (not as plain static
+# files) so their URLs and scope follow a reverse-proxy prefix, and so the
+# service worker can control the whole site.
+
+@web.route("/manifest.webmanifest")
+def web_manifest():
+    icon = lambda name, size: {
+        "src": url_for('static', filename='img/pwa/' + name),
+        "sizes": "{0}x{0}".format(size), "type": "image/png",
+    }
+    # The installed app's system bars (status bar, and on Android the
+    # gesture/navigation bar area) take these colors, so use the signed-in
+    # user's saved theme: its dark variant in dark mode, else the light one.
+    theme_color = "#F94C4C"
+    try:
+        saved = (current_user.view_settings or {}).get('theme') if current_user.is_authenticated else None
+        if isinstance(saved, dict):
+            key = 'primaryDark' if saved.get('mode') == 'dark' else 'primaryLight'
+            value = saved.get(key) or ''
+            if re.match(r'^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$', value):
+                theme_color = value
+    except Exception:
+        pass
+    manifest = {
+        "name": "Bookbag",
+        "short_name": "Bookbag",
+        "description": _("Your library of books and audiobooks"),
+        "id": url_for('web.books'),
+        "start_url": url_for('web.books'),
+        "scope": url_for('web.books').rsplit('/books', 1)[0] + '/',
+        "display": "standalone",
+        "background_color": theme_color,
+        "theme_color": theme_color,
+        "icons": [
+            icon('icon-192.png', 192),
+            icon('icon-512.png', 512),
+            dict(icon('icon-512.png', 512), purpose="maskable"),
+        ],
+    }
+    response = make_response(json.dumps(manifest))
+    response.headers["Content-Type"] = "application/manifest+json"
+    response.headers["Cache-Control"] = "no-cache"
+    return response
+
+
+@web.route("/service-worker.js")
+def service_worker():
+    response = make_response(send_from_directory(os.path.join(constants.STATIC_DIR, "js"), "service-worker.js"))
+    response.headers["Content-Type"] = "application/javascript"
+    # Always re-check for a new worker; it may control the whole site.
+    response.headers["Cache-Control"] = "no-cache"
+    return response
 
 
 @web.route("/explore")
@@ -725,6 +781,16 @@ def books(page):
                              ub.ReadBook.book_id.in_(book_ids_on_page),
                              ub.ReadBook.last_time_started_reading.isnot(None)).all())
         last_read = {book_id: when for book_id, when in read_rows}
+    # Shelves each book is on (the phone list view shows them under the title).
+    book_shelves = {}
+    if current_user.is_authenticated and book_ids_on_page:
+        shelf_rows = (ub.session.query(ub.BookShelf.book_id, ub.Shelf.name)
+                      .join(ub.Shelf, ub.Shelf.id == ub.BookShelf.shelf)
+                      .filter(ub.BookShelf.book_id.in_(book_ids_on_page),
+                              or_(ub.Shelf.user_id == int(current_user.id), ub.Shelf.is_public == 1))
+                      .order_by(ub.Shelf.name).all())
+        for book_id, shelf_name in shelf_rows:
+            book_shelves.setdefault(book_id, []).append(shelf_name)
     language_names = {}
     for e in entries:
         for lang in e.Books.languages:
@@ -781,7 +847,8 @@ def books(page):
                                  # text as the page title, e.g. "Author: Le Guin").
                                  filter_label=title if active_dims == 1 and title != _("Books") else '',
                                  filters_active=active_dims > 0,
-                                 progress=progress, last_read=last_read, language_names=language_names)
+                                 progress=progress, last_read=last_read, language_names=language_names,
+                                 book_shelves=book_shelves)
 
 # ################################### Download/Send ##################################################################
 
@@ -797,7 +864,16 @@ def get_cover(book_id, resolution=None):
         'lg': constants.COVER_THUMBNAIL_LARGE,
     }
     cover_resolution = resolutions.get(resolution, None)
-    return get_book_cover(book_id, cover_resolution)
+    response = make_response(get_book_cover(book_id, cover_resolution))
+    # Cover URLs carry the book's last-modified stamp (?c=...), so a changed
+    # cover is a different URL: the browser can keep a given one for good
+    # instead of re-asking the server about every cover on every visit.
+    if request.args.get('c') and response.status_code == 200:
+        response.cache_control.private = True
+        response.cache_control.max_age = 31536000
+        response.cache_control.immutable = True
+        response.cache_control.no_cache = None
+    return response
 
 
 @web.route("/series_cover/<int:series_id>")

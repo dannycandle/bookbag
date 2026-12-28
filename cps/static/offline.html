@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Bookbag is offline</title>
+  <style>
+    html, body { height: 100%; margin: 0; }
+    body {
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 12px; padding: 24px; box-sizing: border-box; text-align: center;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #F94C4C; color: #fff;
+    }
+    h1 { margin: 0; font-size: 1.6rem; }
+    p { margin: 0; opacity: 0.9; max-width: 28em; line-height: 1.4; }
+    button {
+      margin-top: 8px; padding: 10px 22px; border: 0; border-radius: 999px;
+      background: #fff; color: #8a1f1f; font-size: 1rem; font-weight: 600; cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <h1>You're offline</h1>
+  <p>Bookbag can't reach your server right now. Check your connection, or that the server is running, and try again.</p>
+  <button type="button" onclick="location.reload()">Try again</button>
+</body>
+</html>

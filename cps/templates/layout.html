@@ -9,6 +9,13 @@
     <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     {% block header %}{% endblock %}
+    {#- use-credentials: browsers fetch the manifest without cookies otherwise, and its colors come from the signed-in user's theme. -#}
+    <link rel="manifest" href="{{ url_for('web.web_manifest') }}" crossorigin="use-credentials">
+    <link rel="apple-touch-icon" href="{{ url_for('static', filename='img/pwa/apple-touch-icon.png') }}">
+    <meta name="theme-color" content="#F94C4C">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="Bookbag">
     <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
     <link rel="icon" type="image/x-icon" href="{{ url_for('static', filename='favicon.ico') }}">
     <link href="{{ url_for('static', filename='css/style.css') }}" rel="stylesheet" media="screen">
@@ -66,6 +73,8 @@
           });
           var lum = 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2];
           root.setAttribute('data-chrome-ink', 1.05 / (lum + 0.05) >= 3 ? 'light' : 'dark');
+          var themeMeta = document.querySelector('meta[name="theme-color"]');
+          if (themeMeta) themeMeta.setAttribute('content', c);
 
           // The dark "ink" used for text, icons and button fills in light mode
           // is a deep shade of the theme color (the default red gives the old
@@ -333,6 +342,7 @@
     in the bottom-right corner and can be expanded. -#}
 <div id="audio-player" class="audio-player" hidden data-auth="{{ '1' if not current_user.is_anonymous else '0' }}" data-error-label="{{ _("Couldn't load this audio file") }}" data-reconnect-label="{{ _('Reconnecting…') }}" aria-label="{{ _('Audio player') }}" role="region">
   <audio id="audio-player-el" preload="metadata"></audio>
+  <div class="ap-grabber" aria-hidden="true"></div>
   <div class="ap-main">
     <button type="button" class="ap-cover" id="ap-cover" aria-label="{{ _('Expand player') }}">
       <img id="ap-cover-img" alt="">
@@ -791,6 +801,17 @@
     function initFilterShowMore() {}
 
     // Execute script tags inside a container (innerHTML doesn't run scripts)
+    // Source text of page scripts (books-page.js, discover-page.js) kept in
+    // memory, so switching pages doesn't wait on a network round trip just
+    // to re-run a script the browser already has.
+    window.__scriptText = window.__scriptText || {};
+    function rememberScript(src) {
+      if (!src || window.__scriptText[src]) return;
+      fetch(src).then(function(r) { return r.ok ? r.text() : ''; })
+        .then(function(t) { if (t) window.__scriptText[src] = t; })
+        .catch(function() {});
+    }
+
     function executePageScripts(container, callback) {
       var scripts = Array.from(container.querySelectorAll('script'));
       var i = 0;
@@ -809,6 +830,15 @@
         }
 
         var newScript = document.createElement('script');
+        var cachedText = oldScript.src ? window.__scriptText[oldScript.src] : null;
+        if (cachedText) {
+          // Already fetched once this session (see preloadPage): run it
+          // from memory instead of asking the server for it again.
+          newScript.textContent = cachedText + '\n//# sourceURL=' + oldScript.src;
+          oldScript.parentNode.replaceChild(newScript, oldScript);
+          next();
+          return;
+        }
         if (oldScript.src) {
           newScript.src = oldScript.src;
           newScript.onload = next;
@@ -865,7 +895,11 @@
     // the chrome immediately.
     function applyPageChrome(doc, url) {
       // 1. Update body class
+      // (The audio player's classes belong to the persistent player, not
+      // the page, so keep them across navigation.)
+      var keepAudio = document.body.classList.contains('has-audio-player');
       document.body.className = doc.body.className;
+      if (keepAudio) document.body.classList.add('has-audio-player', 'audio-player-br');
 
       // 2. Handle sidebar
       var newSidebar = doc.querySelector('aside.sidebar');
@@ -1160,8 +1194,8 @@
           if (newMainContent && currentMainContent) {
             currentMainContent.innerHTML = newMainContent.innerHTML;
           }
-          runPageScripts(doc, currentMainContent);
           applyPageChrome(doc, url);
+          runPageScripts(doc, currentMainContent);
         })
         .catch(function(err) {
           console.error('AJAX nav failed, falling back:', err);
@@ -1179,7 +1213,9 @@
       fetch(url)
         .then(function(r) { return r.text(); })
         .then(function(html) {
-          window.__navPreloadCache[url] = new DOMParser().parseFromString(html, 'text/html');
+          var doc = new DOMParser().parseFromString(html, 'text/html');
+          window.__navPreloadCache[url] = doc;
+          doc.querySelectorAll('script[src]').forEach(function(sc) { rememberScript(sc.src); });
         })
         .catch(function() {});
     }
@@ -1201,20 +1237,138 @@
     // moving back to Books (new content enters from off screen on the left).
     var SLIDE_MS = 300;
 
+    // --- Keeping Books and Explore alive ---
+    // Leaving one of these pages doesn't throw it away: its content, action
+    // bar and sidebar are set aside (detached, with all their event
+    // listeners and scroll state) and put straight back when you return,
+    // so the switch is just a slide, with no rebuilding. A set-aside page
+    // is dropped if it's older than STASH_MAX_AGE (it would be stale) or
+    // if you're asking for a different URL (e.g. other filters).
+    var pageStash = {};
+    var STASH_MAX_AGE = 5 * 60 * 1000;
+    var sliding = false;
+
+    function pageKeyFor(pathname) {
+      var urls = getNavUrls();
+      if (urls.discover && pathname === new URL(urls.discover, window.location.origin).pathname) return 'discover';
+      if (urls.books && pathname === new URL(urls.books, window.location.origin).pathname) return 'books';
+      return null;
+    }
+
+    function sameUrl(a, b) {
+      var A = new URL(a, window.location.origin), B = new URL(b, window.location.origin);
+      return A.pathname === B.pathname && A.search === B.search;
+    }
+
+    // Detached elements lose their scroll offsets, so note them to restore.
+    function captureScrolls(root) {
+      var list = [];
+      root.querySelectorAll('.main-content, [class*="track"]').forEach(function(el) {
+        if (el.scrollLeft || el.scrollTop) list.push({ el: el, left: el.scrollLeft, top: el.scrollTop });
+      });
+      return list;
+    }
+    function applyScrolls(list) {
+      list.forEach(function(e) { e.el.scrollLeft = e.left; e.el.scrollTop = e.top; });
+    }
+
+    function discardStash(key) {
+      var snap = pageStash[key];
+      delete pageStash[key];
+      if (snap && snap.destroy) { try { snap.destroy(); } catch (e) {} }
+    }
+
+    // Sets the current page aside (or just tears it down if it can't be
+    // kept). Returns the snapshot to finish filling once its content has
+    // been moved out of the way.
+    function suspendCurrentPage(wrapper) {
+      var destroy = window.__booksPageDestroy;
+      window.__booksPageDestroy = null;
+      var key = pageKeyFor(window.location.pathname);
+      if (!destroy) return null;
+      if (!key || !destroy.suspend) { destroy(); return null; }
+      if (pageStash[key]) discardStash(key);
+      var snap = {
+        key: key,
+        url: window.location.pathname + window.location.search,
+        time: Date.now(),
+        destroy: destroy,
+        title: document.title,
+        bodyClass: document.body.className,
+        scrolls: captureScrolls(wrapper),
+        main: document.createElement('div'),
+        bar: document.createDocumentFragment(),
+        barAtTop: false,
+        sidebar: null
+      };
+      destroy.suspend();
+      var bar = document.querySelector('.action-bar');
+      if (bar) {
+        snap.barAtTop = bar.classList.contains('at-top');
+        while (bar.firstChild) snap.bar.appendChild(bar.firstChild);
+      }
+      var sb = document.querySelector('aside.sidebar');
+      if (sb) {
+        snap.sidebar = { className: sb.className, nodes: document.createDocumentFragment() };
+        while (sb.firstChild) snap.sidebar.nodes.appendChild(sb.firstChild);
+      }
+      return snap;
+    }
+
+    // applyPageChrome's counterpart for a set-aside page: puts back its own
+    // (live) action bar, sidebar, body class, title and URL.
+    function applyStashedChrome(snap, url) {
+      var keepAudio = document.body.classList.contains('has-audio-player');
+      document.body.className = snap.bodyClass;
+      if (keepAudio) document.body.classList.add('has-audio-player', 'audio-player-br');
+
+      var currentSidebar = document.querySelector('aside.sidebar');
+      if (snap.sidebar) {
+        if (!currentSidebar) {
+          currentSidebar = document.createElement('aside');
+          var overlay = document.getElementById('popover-overlay');
+          overlay.parentNode.insertBefore(currentSidebar, overlay);
+        }
+        currentSidebar.className = snap.sidebar.className;
+        currentSidebar.textContent = '';
+        currentSidebar.appendChild(snap.sidebar.nodes);
+      } else if (currentSidebar) {
+        currentSidebar.remove();
+      }
+
+      var bar = document.querySelector('.action-bar');
+      if (bar) {
+        bar.textContent = '';
+        bar.appendChild(snap.bar);
+        bar.classList.toggle('at-top', snap.barAtTop);
+        if (window.syncThemeControls) window.syncThemeControls();
+      }
+
+      history.pushState({ ajaxNav: true }, '', url);
+      document.title = snap.title;
+      window.updateNavActiveState();
+    }
+
     function slideToPage(url, direction) {
       var wrapper = document.querySelector('.main-content-wrapper');
       if (!wrapper) { window.navigateAjax(url); return; }
+      if (sliding) return;
 
       window.Popovers.closeAll();
-      if (window.__booksPageDestroy) {
-        window.__booksPageDestroy();
-        window.__booksPageDestroy = null;
+      var snapOut = suspendCurrentPage(wrapper);
+
+      var targetKey = pageKeyFor(new URL(url, window.location.origin).pathname);
+      var stashed = targetKey ? pageStash[targetKey] : null;
+      if (stashed && (Date.now() - stashed.time > STASH_MAX_AGE || !sameUrl(stashed.url, url))) {
+        discardStash(targetKey);
+        stashed = null;
       }
 
       var cached = window.__navPreloadCache[url];
-      if (cached) delete window.__navPreloadCache[url];
+      if (cached && !stashed) delete window.__navPreloadCache[url];
 
       function runSlide(doc) {
+        sliding = true;
         var exitX = direction === 'right' ? '-100%' : '100%';
         var enterX = direction === 'right' ? '100%' : '-100%';
         var easing = 'transform ' + SLIDE_MS + 'ms cubic-bezier(0.32, 0.72, 0, 1)';
@@ -1248,8 +1402,13 @@
         var incoming = document.createElement('div');
         incoming.className = 'nav-slide-pane';
         incoming.style.cssText = 'position:absolute; top:0; left:0; width:100%; height:100%; overflow:hidden; z-index:1; transform: translateX(' + enterX + ');';
-        var newMainContent = doc.querySelector('.main-content-wrapper');
-        if (newMainContent) incoming.innerHTML = newMainContent.innerHTML;
+        if (stashed) {
+          // The page we're returning to, exactly as we left it.
+          while (stashed.main.firstChild) incoming.appendChild(stashed.main.firstChild);
+        } else {
+          var newMainContent = doc.querySelector('.main-content-wrapper');
+          if (newMainContent) incoming.innerHTML = newMainContent.innerHTML;
+        }
 
         // Incoming goes into the DOM before outgoing (with an explicit
         // z-index so outgoing still visually sits on top during the
@@ -1264,8 +1423,18 @@
         wrapper.appendChild(incoming);
         wrapper.appendChild(outgoing);
 
-        runPageScripts(doc, incoming);
-        applyPageChrome(doc, url);
+        // Chrome (action bar, body class...) first: the page's init script
+        // looks for its action bar, and now that scripts can run from
+        // memory straight away they'd otherwise find the old page's.
+        if (stashed) {
+          delete pageStash[stashed.key];
+          applyStashedChrome(stashed, url);
+          stashed.destroy.resume();
+          window.__booksPageDestroy = stashed.destroy;
+        } else {
+          applyPageChrome(doc, url);
+          runPageScripts(doc, incoming);
+        }
 
         // Now that body's class reflects the new page, snapshot its
         // (possibly different) app-wrapper background for the incoming pane.
@@ -1274,6 +1443,8 @@
         // Force a reflow so the browser registers the panes' starting
         // positions before we animate them.
         void wrapper.offsetWidth;
+        if (stashed) applyScrolls(stashed.scrolls);
+        if (snapOut) applyScrolls(snapOut.scrolls);
 
         outgoing.style.transition = easing;
         incoming.style.transition = easing;
@@ -1284,19 +1455,29 @@
           // Unwrap: incoming's children become the wrapper's direct
           // content again, restoring normal (non-absolute, scrollable) flow.
           while (incoming.firstChild) wrapper.appendChild(incoming.firstChild);
+          if (stashed) applyScrolls(stashed.scrolls);
+          if (snapOut) {
+            // Set the page we left aside, intact, for when we come back.
+            while (outgoing.firstChild) snapOut.main.appendChild(outgoing.firstChild);
+            pageStash[snapOut.key] = snapOut;
+          }
           outgoing.remove();
           incoming.remove();
           wrapper.style.height = '';
           wrapper.style.position = '';
+          sliding = false;
 
-          // Re-warm the cache for the page we just left, so toggling back
-          // and forth stays instant.
+          // Re-warm the cache for the page we just left (if it couldn't be
+          // kept alive), so toggling back and forth stays quick.
           var urls = getNavUrls();
-          preloadPage(url === urls.books ? urls.discover : urls.books);
+          var leftUrl = url === urls.books ? urls.discover : urls.books;
+          if (!snapOut) preloadPage(leftUrl);
         }, SLIDE_MS);
       }
 
-      if (cached) {
+      if (stashed) {
+        runSlide(null);
+      } else if (cached) {
         runSlide(cached);
       } else {
         fetch(url)
@@ -1520,6 +1701,64 @@
 
     {% if not g.get('setup_mode') and page not in ('login', 'register') and (current_user.is_authenticated or g.allow_anonymous) %}
     <script src="{{ url_for('static', filename='js/audio-player.js') }}"></script>
+    <script>
+      // Installable web app: the service worker gives the site an offline
+      // page (static/js/service-worker.js). Needs HTTPS (or localhost).
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', function() {
+          navigator.serviceWorker.register(
+            "{{ url_for('web.service_worker') }}?offline=" + encodeURIComponent("{{ url_for('static', filename='offline.html') }}")
+          ).catch(function() {});
+        });
+
+        // Warm the cover cache: covers that are on the page but not loaded
+        // yet (lazy ones below the fold) are fetched ahead of scrolling by
+        // the service worker, which keeps them on the device. Re-checks as
+        // the page changes (navigation, more books loading in).
+        (function() {
+          var conn = navigator.connection;
+          if (conn && conn.saveData) return;
+          var seen = {};
+          var sent = 0;
+          var timer = null;
+          function pick(img) {
+            var set = img.getAttribute('srcset');
+            if (!set) return img.getAttribute('src');
+            var dpr = window.devicePixelRatio || 1;
+            var best = null;
+            set.split(',').forEach(function(part) {
+              var bits = part.trim().split(/\s+/);
+              var d = parseFloat(bits[1]) || 1;
+              if (!best || (best.d < dpr && d > best.d) || (d >= dpr && d < best.d)) best = { url: bits[0], d: d };
+            });
+            return best && best.url;
+          }
+          function scan() {
+            timer = null;
+            if (!navigator.serviceWorker.controller || sent > 600) return;
+            var urls = [];
+            document.querySelectorAll('img[src*="/cover/"]').forEach(function(img) {
+              if (img.complete && img.naturalWidth) return;
+              var u = pick(img);
+              if (u && !seen[u]) { seen[u] = 1; urls.push(u); }
+            });
+            if (!urls.length) return;
+            sent += urls.length;
+            navigator.serviceWorker.controller.postMessage({ type: 'prefetch-covers', urls: urls.slice(0, 150) });
+          }
+          function schedule() {
+            if (timer) return;
+            timer = setTimeout(function() {
+              if (window.requestIdleCallback) requestIdleCallback(scan, { timeout: 3000 }); else scan();
+            }, 1200);
+          }
+          window.addEventListener('load', function() {
+            schedule();
+            new MutationObserver(schedule).observe(document.body, { childList: true, subtree: true });
+          });
+        })();
+      }
+    </script>
     <script src="{{ url_for('static', filename='js/book-popover.js') }}"></script>
     <script src="{{ url_for('static', filename='js/profile-popover.js') }}"></script>
     <script src="{{ url_for('static', filename='js/upload-queue.js') }}"></script>

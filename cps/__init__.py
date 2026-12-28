@@ -23,6 +23,7 @@ __package__ = "cps"
 
 import sys
 import os
+from datetime import timedelta
 import mimetypes
 
 from flask import Flask, request
@@ -90,7 +91,13 @@ app = Flask(__name__)
 app.config.update(
     SESSION_COOKIE_HTTPONLY=True,
     SESSION_COOKIE_SAMESITE='Lax',
-    REMEMBER_COOKIE_SAMESITE='Strict',
+    # Stay signed in: the "remember me" cookie lasts a year and is renewed on
+    # every visit. Lax (not Strict) so it's also sent when the app is opened
+    # from a link or the installed app's icon, which otherwise looks logged out.
+    REMEMBER_COOKIE_SAMESITE='Lax',
+    REMEMBER_COOKIE_DURATION=timedelta(days=365),
+    REMEMBER_COOKIE_REFRESH_EACH_REQUEST=True,
+    PERMANENT_SESSION_LIFETIME=timedelta(days=365),
     WTF_CSRF_SSL_STRICT=False,
     SESSION_COOKIE_NAME=os.environ.get('COOKIE_PREFIX', "") + "session",
     REMEMBER_COOKIE_NAME=os.environ.get('COOKIE_PREFIX', "") + "remember_token"

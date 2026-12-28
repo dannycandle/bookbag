@@ -531,6 +531,20 @@
       <div class="book-row-cell book-row-publisher" data-col="publisher">{{ b.publishers | map(attribute='name') | join(', ') }}</div>
       <div class="book-row-cell book-row-language" data-col="language">{% for lang in b.languages %}{{ language_names.get(lang.lang_code, lang.lang_code) if language_names is defined else lang.lang_code }}{{ ', ' if not loop.last }}{% endfor %}</div>
       <div class="book-row-cell book-row-tags" data-col="tags">{{ b.tags | map(attribute='name') | join(', ') }}</div>
+      {#- Phones only (hidden on desktop, where the columns above show this):
+          a few detail lines under the title and author. -#}
+      {%- set shelf_names = book_shelves.get(b.id) if book_shelves is defined and book_shelves else None -%}
+      <div class="book-row-meta">
+        {% if has_pubdate %}<div class="book-row-meta-line book-row-meta-date">{{ b.pubdate|formatdate }}</div>{% endif %}
+        {% if pct %}<div class="book-row-meta-line book-row-meta-progress"><span class="row-progress-bar"><span style="width: {{ pct }}%;"></span></span><span class="row-progress-pct">{{ pct|round|int }}%</span></div>{% endif %}
+        {% if b.tags or shelf_names %}
+        <div class="book-row-chips">
+          {% for shelf_name in (shelf_names or [])[:2] %}<span class="book-row-chip is-shelf">{{ shelf_name }}</span>{% endfor %}
+          {% for tag in b.tags[:3] %}<span class="book-row-chip">{{ tag.name }}</span>{% endfor %}
+          {% if b.tags|length > 3 %}<span class="book-row-chip is-more">+{{ b.tags|length - 3 }}</span>{% endif %}
+        </div>
+        {% endif %}
+      </div>
     </div>
     {% endfor %}
   {% else %}

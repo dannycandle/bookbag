@@ -2722,6 +2722,10 @@ body.col-resizing * {
     background-color: var(--text);
 }
 
+.book-row-meta {
+    display: none;
+}
+
 .row-progress-pct {
     font-variant-numeric: tabular-nums;
 }
@@ -2981,19 +2985,6 @@ body.col-resizing * {
     font-weight: 600;
     color: var(--chrome-ink);
     margin: 0;
-}
-
-.discover-see-all {
-    font-size: 0.85rem;
-    font-weight: 500;
-    color: color-mix(in srgb, var(--chrome-ink) 70%, transparent);
-    text-decoration: none;
-    white-space: nowrap;
-}
-
-.discover-see-all:hover {
-    color: var(--chrome-ink);
-    text-decoration: underline;
 }
 
 .discover-row-track {
@@ -4965,6 +4956,12 @@ details[open] .detail-icon-popover {
     animation: pop-in 0.05s cubic-bezier(0.04, 0, 0.2, 1.25) forwards;
 }
 
+.detail-action-popover-item svg,
+.detail-icon-popover-item svg {
+    fill: currentColor;
+    flex-shrink: 0;
+}
+
 .detail-action-popover-item,
 .detail-icon-popover-item {
     font-size: 14px;
@@ -6654,33 +6651,115 @@ select.setting-input {
        stay packed to their own content size. */
     .books-grid.view-list .book-cover {
         display: grid;
-        grid-template-columns: 76px 1fr;
+        grid-template-columns: 88px minmax(0, 1fr);
         grid-template-rows: auto auto 1fr;
-        column-gap: 10px;
-        row-gap: 2px;
+        align-items: start;
+        column-gap: 16px;
+        row-gap: 4px;
+        /* the table's min-width (set by books-page.js) would push the row
+           past the screen edge */
         min-width: 0;
-        padding: 10px 4px;
+        max-width: 100%;
+        padding: 16px 4px;
+        border-bottom: 1px solid rgba(var(--border-tint-rgb), 0.1);
     }
     .books-grid.view-list .book-cover img,
     .books-grid.view-list .book-cover-fallback {
         grid-column: 1;
         grid-row: 1 / span 3;
-        width: 76px;
+        width: 88px;
+        border-radius: 8px;
+        box-shadow: var(--shadow-pill);
     }
     .books-grid.view-list .book-row-title {
         grid-column: 2;
         grid-row: 1;
-        font-size: 1rem;
+        font-size: 1.1rem;
+        font-weight: 500;
+        line-height: 1.25;
+        margin-top: 2px;
+        /* up to two lines, then an ellipsis, never a hard cut */
+        white-space: normal;
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+        overflow: hidden;
+        overflow-wrap: anywhere;
     }
     .books-grid.view-list .book-row-author {
         grid-column: 2;
         grid-row: 2;
+        font-size: 0.9rem;
+        font-weight: 500;
+        color: var(--text-muted);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    .books-grid.view-list .book-row-meta {
+        grid-column: 2;
+        grid-row: 3;
+        display: flex;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 8px;
+        min-width: 0;
+        margin-top: 6px;
+        font-size: 0.8rem;
+        color: var(--text-muted);
+    }
+    .books-grid.view-list .book-row-meta-line {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-width: 0;
+        white-space: nowrap;
+    }
+    .books-grid.view-list .book-row-meta-date {
+        font-size: 0.8rem;
+    }
+    .books-grid.view-list .book-row-meta-progress .row-progress-bar {
+        flex: 1 1 auto;
+        max-width: 140px;
+        height: 6px;
+        border-radius: 3px;
+    }
+    .books-grid.view-list .book-row-meta-progress .row-progress-bar > span {
+        background: var(--accent);
+        border-radius: 3px;
+    }
+    .books-grid.view-list .book-row-meta-progress .row-progress-pct {
+        font-size: 0.8rem;
+        font-weight: 600;
+        color: var(--text);
+    }
+    /* Chips on one line, fading out at the edge instead of being cut off */
+    .books-grid.view-list .book-row-chips {
+        display: flex;
+        flex-wrap: nowrap;
+        gap: 6px;
+        overflow: hidden;
+        min-width: 0;
+        -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+        mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+    }
+    .books-grid.view-list .book-row-chip {
+        flex: 0 0 auto;
+        padding: 3px 8px;
+        border-radius: 6px;
+        font-size: 0.75rem;
+        line-height: 16px;
+        background-color: rgba(var(--border-tint-rgb), 0.06);
+        color: var(--text-muted);
+    }
+    .books-grid.view-list .book-row-chip.is-shelf {
+        background-color: color-mix(in srgb, var(--accent) 16%, transparent);
+        color: var(--text);
     }
     .books-grid.view-list .book-row-cell:not(.book-row-title):not(.book-row-author),
     .books-grid.view-list .book-row-select {
         display: none;
     }
-    .books-grid.view-list .book-row-title,
     .books-grid.view-list .book-row-author {
         display: block;
     }
@@ -6759,8 +6838,8 @@ select.setting-input {
     max-width: calc(100vw - 2 * var(--ap-edge));
     box-sizing: border-box;
     background: rgba(var(--surface-rgb), 0.7);
-    backdrop-filter: blur(20px);
-    -webkit-backdrop-filter: blur(20px);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
     border-radius: 14px;
     box-shadow: var(--shadow-modal);
     color: var(--text);
@@ -8011,4 +8090,221 @@ html.intro .audio-player {
 
 #book-popover.arrow-right #book-popover-arrow::before {
     clip-path: polygon(0 0, 100% 50%, 0 100%, 0 calc(100% - 1.41px), calc(100% - 1.41px) 50%, 0 1.41px);
+}
+
+/* ============================================================
+   PHONES (max-width: 700px)
+   ============================================================ */
+@media (max-width: 700px) {
+
+    /* --- Books action bar: one row, whatever the sort label ---
+       Two columns (the centre group is empty and hidden), the left one
+       allowed to shrink; the Sort button truncates its name instead of
+       wrapping, so it keeps the same height as the other buttons. */
+    .action-bar:has(.action-group-center) {
+        grid-template-columns: minmax(0, 1fr) auto;
+        column-gap: 8px;
+    }
+    .action-bar .action-group-center {
+        display: none;
+    }
+    .action-bar .action-group-left {
+        min-width: 0;
+        gap: 12px;
+    }
+    .action-bar.at-top .action-group-left {
+        gap: 16px;
+    }
+    .action-bar .action-cluster,
+    .action-bar .action-cluster-context {
+        min-width: 0;
+    }
+    .action-bar.at-top .action-cluster-nav {
+        gap: 8px;
+    }
+    .action-bar .action-cluster-context,
+    .action-bar.at-top .action-cluster-context {
+        gap: 8px;
+    }
+    .action-bar .action-group-right,
+    .action-bar.at-top .action-group-right {
+        gap: 8px;
+    }
+    .sort-dropdown {
+        min-width: 0;
+    }
+    .sort-dropdown > summary.sort-button {
+        max-width: 100%;
+        box-sizing: border-box;
+        height: calc(1lh + 12px);
+        white-space: nowrap;
+    }
+    .sort-dropdown > summary.sort-button .sort-name {
+        display: block;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        padding: 6px 10px;
+    }
+    .sort-dir-toggle {
+        flex-shrink: 0;
+    }
+
+    /* --- Audio player: a bar at the bottom with the navbar above it;
+       expanded, it fills the screen (over the navbar). Swipe up / down
+       (it follows your finger), or tap, to expand / minimize
+       (audio-player.js). 10px margin all round, like the books grid. --- */
+    .audio-player {
+        --ap-edge: 10px;
+        --ap-compact-h: 63px;
+        left: var(--ap-edge);
+        right: var(--ap-edge);
+        bottom: calc(env(safe-area-inset-bottom) + var(--ap-edge));
+        width: auto;
+        max-width: none;
+        touch-action: none;
+    }
+
+    body.has-audio-player #navbar {
+        bottom: calc(env(safe-area-inset-bottom) + 10px + var(--ap-compact-h, 63px) + 10px);
+    }
+
+    /* Room under the books for both bars. */
+    body.has-audio-player .main-content {
+        padding-bottom: calc(96px + var(--ap-compact-h, 63px) + 10px);
+    }
+
+    /* Expanded: one centered column filling the screen. */
+    .audio-player.ap-expanded {
+        top: calc(env(safe-area-inset-top) + var(--ap-edge));
+        /* audio-player.js measures where the covers start so none peek out */
+        left: var(--ap-left, var(--ap-edge));
+        right: var(--ap-edge);
+        bottom: calc(env(safe-area-inset-bottom) + var(--ap-edge));
+        width: auto;
+        height: auto;
+        border-radius: 24px;
+        /* top padding leaves room for the handle and the close button */
+        padding: 48px 24px 24px;
+        justify-content: center;
+        align-items: center;
+        gap: 0;
+        background: rgba(var(--surface-rgb), 0.7);
+    }
+
+    .ap-expanded .ap-cover {
+        /* as wide as fits, but never more than ~44% of the screen tall */
+        width: min(100%, 340px, calc(44dvh * 2 / 3));
+        height: auto;
+        aspect-ratio: 2 / 3;
+        flex: 0 1 auto;
+        margin: 0;
+        border-radius: 14px;
+    }
+    .ap-expanded .ap-info {
+        width: 100%;
+        padding: 28px 0 0;
+        gap: 4px;
+    }
+    .ap-expanded .ap-title {
+        font-size: 22px;
+        line-height: 1.25;
+    }
+    .ap-expanded .ap-author {
+        font-size: 16px;
+    }
+    .ap-expanded .ap-timeline {
+        width: 100%;
+        padding: 20px 0 0;
+        box-sizing: border-box;
+    }
+    .ap-expanded .ap-seek {
+        height: 6px;
+        border-radius: 3px;
+        margin: 12px 0 10px;
+    }
+    .ap-expanded .ap-seek::-webkit-slider-thumb {
+        width: 20px;
+        height: 20px;
+    }
+    .ap-expanded .ap-seek::-moz-range-thumb {
+        width: 20px;
+        height: 20px;
+    }
+    .ap-expanded .ap-times {
+        font-size: 14px;
+    }
+    .ap-expanded .ap-speed {
+        padding: 4px 14px;
+        font-size: 14px;
+    }
+    .ap-expanded .ap-controls {
+        width: 100%;
+        justify-content: center;
+        gap: 28px;
+        padding: 20px 0 0;
+    }
+    .ap-expanded .ap-btn {
+        width: 56px;
+        height: 56px;
+    }
+    .ap-expanded .ap-skip {
+        width: 64px;
+        height: 64px;
+        padding: 0;
+        flex-direction: column;
+        gap: 2px;
+    }
+    .ap-expanded .ap-skip svg {
+        width: 32px;
+        height: 32px;
+    }
+    .ap-expanded .ap-skip-label {
+        font-size: 12px;
+    }
+    .ap-expanded .ap-play {
+        width: 80px;
+        height: 80px;
+    }
+    .ap-expanded .ap-play svg {
+        width: 36px;
+        height: 36px;
+    }
+    .ap-expanded .ap-window-btns {
+        top: 12px;
+        right: 12px;
+    }
+    .ap-expanded .ap-window-btns .ap-btn {
+        width: 40px;
+        height: 40px;
+    }
+
+    /* A small handle at the top of the player: you can swipe it. */
+    .audio-player .ap-grabber {
+        display: block;
+    }
+    .ap-expanded .ap-grabber {
+        top: 12px;
+        width: 44px;
+    }
+
+    body.audio-player-br .fab-button {
+        bottom: calc(96px + var(--ap-compact-h, 63px));
+    }
+}
+
+/* The swipe handle (phones only; see the media query above). */
+.ap-grabber {
+    display: none;
+    position: absolute;
+    top: 4px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 32px;
+    height: 4px;
+    border-radius: 2px;
+    background: rgba(var(--border-tint-rgb), 0.3);
+    pointer-events: none;
+    z-index: 1;
 }

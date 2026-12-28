@@ -489,19 +489,22 @@
   // contents fade in. The layouts themselves differ too much to transition
   // with CSS alone, so the size is measured before and after and animated.
   var sizeAnim = null;
-  function animateResize(change) {
+  function animateResize(change, fromRect) {
     var canAnimate = root.animate && !(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     if (sizeAnim) { sizeAnim.cancel(); sizeAnim = null; }
     if (!canAnimate || root.hidden) { change(); return; }
-    var from = root.getBoundingClientRect();
+    var from = fromRect || root.getBoundingClientRect();
     change();
     var to = root.getBoundingClientRect();
     if (Math.abs(from.width - to.width) < 1 && Math.abs(from.height - to.height) < 1) return;
     var opts = { duration: 260, easing: 'cubic-bezier(0.32, 0.72, 0, 1)' };
-    sizeAnim = root.animate([
-      { width: from.width + 'px', height: from.height + 'px' },
-      { width: to.width + 'px', height: to.height + 'px' }
-    ], opts);
+    // Position as well as size: on phones the expanded player fills the
+    // screen (a different top/left), not just a bigger card in the corner.
+    var box = function(r) {
+      return { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px',
+               right: 'auto', bottom: 'auto' };
+    };
+    sizeAnim = root.animate([box(from), box(to)], opts);
     var done = function() { sizeAnim = null; };
     sizeAnim.onfinish = done;
     sizeAnim.oncancel = done;
@@ -510,11 +513,25 @@
     });
   }
 
-  function setExpanded(expanded) {
-    animateResize(function() { applyExpanded(expanded); });
+  function setExpanded(expanded, fromRect) {
+    animateResize(function() { applyExpanded(expanded); }, fromRect);
+  }
+
+  // On phones the expanded player covers the page; leave only as much
+  // margin on the left as the book covers need, so none peek out beside it.
+  function fitLeftEdge(expanded) {
+    root.style.removeProperty('--ap-left');
+    if (!expanded || !window.matchMedia('(max-width: 700px)').matches) return;
+    var left = 10;
+    document.querySelectorAll('.books-grid .book-cover, .discover-card').forEach(function(c) {
+      var r = c.getBoundingClientRect();
+      if (r.width && r.bottom > 0 && r.top < window.innerHeight && r.left >= 0 && r.left < left) left = r.left;
+    });
+    root.style.setProperty('--ap-left', Math.floor(left) + 'px');
   }
 
   function applyExpanded(expanded) {
+    fitLeftEdge(expanded);
     root.classList.toggle('ap-expanded', expanded);
     els.expand.setAttribute('aria-label', expanded ? els.expand.dataset.labelCollapse : els.expand.dataset.labelExpand);
     els.coverBtn.setAttribute('aria-label', expanded ? els.expand.dataset.labelCollapse : els.expand.dataset.labelExpand);
@@ -529,6 +546,126 @@
   // compact bar, minimizes the expanded card. (The title is a control only
   // when expanded.) A drag that starts on a control (the seek bar) and ends
   // elsewhere doesn't count.
+  // On phones, swipe up on the compact bar to expand it, swipe down on the
+  // expanded player to minimize it (the handle at its top hints at this).
+  // The player grows / shrinks with your finger while dragging: its box is
+  // interpolated between the compact and expanded rectangles, then on
+  // release it either finishes the trip or springs back.
+  var swipe = null;
+  var swiped = false;
+  var contentSel = '.ap-cover, .ap-info, .ap-controls, .ap-window-btns, .ap-timeline';
+  function boxOf(r) {
+    return { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' };
+  }
+  function lerpBox(a, b, p) {
+    var m = function(k) { return a[k] + (b[k] - a[k]) * p; };
+    return { left: m('left') + 'px', top: m('top') + 'px', width: m('width') + 'px', height: m('height') + 'px' };
+  }
+  function setInlineBox(box) {
+    root.style.left = box.left; root.style.top = box.top;
+    root.style.width = box.width; root.style.height = box.height;
+    root.style.right = 'auto'; root.style.bottom = 'auto';
+  }
+  function clearInlineBox() {
+    ['left', 'top', 'width', 'height', 'right', 'bottom', 'transition', 'borderRadius'].forEach(function(k) { root.style[k] = ''; });
+    root.querySelectorAll(contentSel).forEach(function(el) { el.style.opacity = ''; });
+  }
+  function startDrag(s) {
+    var wasExpanded = s.expanded;
+    var from = root.getBoundingClientRect();
+    from = { left: from.left, top: from.top, width: from.width, height: from.height };
+    if (wasExpanded) root.classList.remove('ap-expanded'); else { fitLeftEdge(true); root.classList.add('ap-expanded'); }
+    var to = root.getBoundingClientRect();
+    to = { left: to.left, top: to.top, width: to.width, height: to.height };
+    // Content is laid out in the expanded state throughout the drag.
+    if (wasExpanded) { fitLeftEdge(true); root.classList.add('ap-expanded'); }
+    s.from = from; s.to = to;
+    s.dist = Math.max(80, Math.abs(from.top - to.top));
+    root.style.transition = 'none';
+    setInlineBox(boxOf(from));
+    s.active = true;
+  }
+  function dragProgress(s, e) {
+    var dy = e.clientY - s.y;
+    var p = (s.expanded ? dy : -dy) / s.dist;
+    return Math.max(0, Math.min(1, p));
+  }
+  function paintDrag(s, p) {
+    setInlineBox(lerpBox(s.from, s.to, p));
+    var o = s.expanded ? 1 - p : p;
+    root.querySelectorAll(contentSel).forEach(function(el) { el.style.opacity = o; });
+  }
+  function finishDrag(s, commit) {
+    var cur = root.getBoundingClientRect();
+    cur = { left: cur.left, top: cur.top, width: cur.width, height: cur.height };
+    var target = commit ? s.to : s.from;
+    var finalExpanded = commit ? !s.expanded : s.expanded;
+    var fades = [];
+    var done = function() {
+      sizeAnim = null;
+      applyExpanded(finalExpanded);
+      clearInlineBox();
+      // The fades use fill: forwards, which would otherwise pin the
+      // content's opacity (to 0 after minimizing) forever.
+      fades.forEach(function(f) { f.cancel(); });
+    };
+    if (!root.animate) { done(); return; }
+    var anim = root.animate([boxOf(cur), boxOf(target)], { duration: 220, easing: 'cubic-bezier(0.32, 0.72, 0, 1)', fill: 'forwards' });
+    sizeAnim = anim;
+    anim.onfinish = function() { done(); anim.cancel(); };
+    anim.oncancel = function() { if (sizeAnim === anim) sizeAnim = null; };
+    // Content ends at the opacity it should have in the final state.
+    root.querySelectorAll(contentSel).forEach(function(el) {
+      var end = (commit ? !s.expanded : s.expanded) ? 1 : 0;
+      fades.push(el.animate([{ opacity: el.style.opacity || 1 }, { opacity: end }], { duration: 220, fill: 'forwards' }));
+    });
+  }
+  root.addEventListener('pointerdown', function(e) {
+    if (e.pointerType === 'mouse') return;
+    if (e.target.closest('input, select, a, .ap-speed, #ap-close')) { swipe = null; return; }
+    if (sizeAnim) { sizeAnim.cancel(); sizeAnim = null; }
+    swipe = { x: e.clientX, y: e.clientY, id: e.pointerId, active: false,
+              expanded: root.classList.contains('ap-expanded'), t: Date.now(), p: 0 };
+  });
+  root.addEventListener('pointermove', function(e) {
+    var s = swipe;
+    if (!s || e.pointerId !== s.id) return;
+    var dx = e.clientX - s.x;
+    var dy = e.clientY - s.y;
+    if (!s.active) {
+      var towards = s.expanded ? dy > 8 : dy < -8;
+      if (!towards || Math.abs(dy) < Math.abs(dx) * 1.2) return;
+      startDrag(s);
+      try { root.setPointerCapture(e.pointerId); } catch (err) {}
+    }
+    s.p = dragProgress(s, e);
+    paintDrag(s, s.p);
+  });
+  function endSwipe(e) {
+    var s = swipe;
+    swipe = null;
+    if (!s || !s.active || e.pointerId !== s.id) return;
+    var speed = (s.p * s.dist) / Math.max(1, Date.now() - s.t);
+    // Touch drags normally don't produce a click; if one does, swallow it,
+    // but only briefly so the next real tap still works.
+    swiped = true;
+    setTimeout(function() { swiped = false; }, 400);
+    finishDrag(s, s.p > 0.35 || (s.p > 0.1 && speed > 0.5));
+  }
+  root.addEventListener('pointerup', endSwipe);
+  root.addEventListener('pointercancel', function(e) {
+    var s = swipe;
+    swipe = null;
+    if (s && s.active) finishDrag(s, false);
+  });
+  // The tap that ends a swipe shouldn't also toggle the player back.
+  root.addEventListener('click', function(e) {
+    if (!swiped) return;
+    swiped = false;
+    e.stopPropagation();
+    e.preventDefault();
+  }, true);
+
   var pressedControl = false;
   function controlAt(target) {
     var control = target.closest('button, input, select, a');
@@ -578,6 +715,9 @@
       stop: closePlayer,
       seekbackward: function(d) { skip(-((d && d.seekOffset) || 15)); },
       seekforward: function(d) { skip((d && d.seekOffset) || 30); },
+      // Car / headset "previous" and "next" buttons skip the audio instead.
+      previoustrack: function() { skip(-15); },
+      nexttrack: function() { skip(30); },
       seekto: function(d) { if (d && isFinite(d.seekTime)) audio.currentTime = d.seekTime; }
     };
     Object.keys(handlers).forEach(function(action) {
@@ -589,7 +729,8 @@
   store('bookbag.audio.corner', null);
 
   // --- restore after a full page load (paused, at the saved position) ---
-  if (load(KEY_EXPANDED)) root.classList.add('ap-expanded');
+  // (Phones always start minimized.)
+  if (load(KEY_EXPANDED) && !(window.matchMedia && window.matchMedia('(max-width: 700px)').matches)) root.classList.add('ap-expanded');
   var saved = load(KEY_CURRENT);
   if (saved && saved.src && saved.bookId) {
     loadTrack(saved, false);
